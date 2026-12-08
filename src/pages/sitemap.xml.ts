@@ -19,7 +19,8 @@ export const GET: APIRoute = async ({ site }) => {
 
   const urls: string[] = [];
   for (const locale of LOCALE_CODES) {
-    const add = (path: string) => urls.push(`${base}${localePath(locale, path)}`.replace(/\/$/, '') || base);
+    // With the trailing slash each page is served at; the bare path redirects to it.
+    const add = (path: string) => urls.push(`${base}${localePath(locale, path)}`.replace(/\/?$/, '/'));
     add('/');
     for (const project of publishedProjects) {
       if (!(await overviewFor(project.slug, locale)).fallback) add(projectPath(project));
@@ -33,7 +34,7 @@ export const GET: APIRoute = async ({ site }) => {
   const body = [
     '<?xml version="1.0" encoding="UTF-8"?>',
     '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
-    ...urls.map((url) => `  <url><loc>${url === base ? `${base}/` : url}</loc></url>`),
+    ...urls.map((url) => `  <url><loc>${url}</loc></url>`),
     '</urlset>',
     '',
   ].join('\n');

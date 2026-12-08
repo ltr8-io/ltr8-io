@@ -36,7 +36,9 @@ const SITE_NAME = 'ltr8.io';
 const strings = ui(locale);
 
 const origin = Astro.site?.origin ?? 'https://ltr8.io';
-const urlOf = (l: string) => new URL(localePath(l, path), origin).href;
+// A page is served at its path with a trailing slash, and the bare path redirects there, so the
+// slash is part of the URL a search engine should keep.
+const urlOf = (l: string) => new URL(localePath(l, path).replace(/\/?$/, '/'), origin).href;
 // A page shown in English for want of a translation is the English page, as far as a search
 // engine is concerned.
 const canonical = urlOf(fallback ? DEFAULT_LOCALE : locale);
