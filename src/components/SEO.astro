@@ -1,0 +1,122 @@
+---
+// Single source of truth for <head> SEO: title, description, canonical, language alternates,
+// Open Graph, Twitter cards, and JSON-LD structured data.
+// Rendered from within Layout.astro's <head>.
+//
+// PREREQUISITE: astro.config.mjs must set `site: "https://ltr8.io"`, otherwise Astro.site is
+// undefined and canonical/OG URLs won't build.
+
+import { DEFAULT_LOCALE, LOCALE_CODES, localePath, ui } from '../i18n';
+
+interface Props {
+  /** Page-specific title. */
+  title: string;
+  /** Meta description for this page. Falls back to the sitewide one when omitted. */
+  description?: string;
+  /** Root-relative path to a social image, if this page has one. */
+  image?: string;
+  /** "website" for normal pages, "article" for documentation. */
+  type?: 'website' | 'article';
+  /** True for the home page, whose `title` is used verbatim with no " — ltr8.io" suffix. */
+  home?: boolean;
+  locale: string;
+  /** The page's path without its locale: `/iregex/java`. */
+  path: string;
+  /** True when this locale has no text of its own for the page and shows the English. */
+  fallback?: boolean;
+  /** The locales that have the page in their own words. Every locale, when omitted. */
+  translations?: string[];
+  /** Set true on pages you don't want indexed. */
+  noindex?: boolean;
+}
+
+const { title, description, image, type = 'website', home = false, locale, path, fallback = false, translations = LOCALE_CODES, noindex = false } = Astro.props;
+
+const SITE_NAME = 'ltr8.io';
+const strings = ui(locale);
+
+const origin = Astro.site?.origin ?? 'https://ltr8.io';
+const urlOf = (l: string) => new URL(localePath(l, path), origin).href;
+// A page shown in English for want of a translation is the English page, as far as a search
+// engine is concerned.
+const canonical = urlOf(fallback ? DEFAULT_LOCALE : locale);
+const ogImage = image ? new URL(image, origin).href : undefined;
+const fullTitle = home ? title : `${title} — ${SITE_NAME}`;
+const metaDescription = description ?? strings['site.description'];
+
+// --- JSON-LD structured data -------------------------------------------------
+const publisher = {
+  '@type': 'Organization',
+  '@id': `${origin}/#litterat`,
+  name: 'Litterat Pty Ltd',
+  url: 'https://litterat.io',
+};
+
+const website = {
+  '@type': 'WebSite',
+  '@id': `${origin}/#website`,
+  url: origin,
+  name: SITE_NAME,
+  description: ui(DEFAULT_LOCALE)['site.description'],
+  publisher: { '@id': `${origin}/#litterat` },
+  inLanguage: LOCALE_CODES,
+};
+
+const graph: Record<string, unknown>[] = [publisher, website];
+
+if (type === 'article') {
+  graph.push({
+    '@type': 'TechArticle',
+    '@id': `${canonical}#article`,
+    headline: title,
+    description: metaDescription,
+    url: canonical,
+    ...(ogImage && { image: ogImage }),
+    inLanguage: fallback ? DEFAULT_LOCALE : locale,
+    isPartOf: { '@id': `${origin}/#website` },
+    mainEntityOfPage: canonical,
+    author: { '@id': `${origin}/#litterat` },
+    publisher: { '@id': `${origin}/#litterat` },
+    license: 'https://creativecommons.org/licenses/by-sa/4.0/',
+  });
+}
+
+const jsonLd = { '@context': 'https://schema.org', '@graph': graph };
+---
+
+{/* Primary meta */}
+<title>{fullTitle}</title>
+<meta name="description" content={metaDescription} />
+<link rel="canonical" href={canonical} />
+{noindex && <meta name="robots" content="noindex, nofollow" />}
+
+{/* The same page in each human language that has it, once there is more than one. */}
+{translations.length > 1 && !fallback && (
+  <>
+    {translations.map((l) => <link rel="alternate" hreflang={l} href={urlOf(l)} />)}
+    <link rel="alternate" hreflang="x-default" href={urlOf(DEFAULT_LOCALE)} />
+  </>
+)}
+
+{/* Open Graph */}
+<meta property="og:type" content={type} />
+<meta property="og:site_name" content={SITE_NAME} />
+<meta property="og:title" content={fullTitle} />
+<meta property="og:description" content={metaDescription} />
+<meta property="og:url" content={canonical} />
+{ogImage && (
+  <>
+    <meta property="og:image" content={ogImage} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+  </>
+)}
+
+{/* Twitter */}
+<meta name="twitter:card" content={ogImage ? 'summary_large_image' : 'summary'} />
+<meta name="twitter:title" content={fullTitle} />
+<meta name="twitter:description" content={metaDescription} />
+{ogImage && <meta name="twitter:image" content={ogImage} />}
+
+{/* Structured data */}
+<script type="application/ld+json" set:html={JSON.stringify(jsonLd)} />

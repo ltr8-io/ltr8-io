@@ -1,0 +1,117 @@
+---
+import '../styles/global.css';
+import SEO from '../components/SEO.astro';
+import { DEFAULT_LOCALE, LOCALES, LOCALE_CODES, localePath, ui } from '../i18n';
+
+interface Props {
+  title: string;
+  description?: string;
+  image?: string;
+  type?: 'website' | 'article';
+  home?: boolean;
+  /** The human language the page is in. */
+  locale?: string;
+  /** The page's path without its locale, `/iregex/java`: what the language links are built from. */
+  path: string;
+  /** True when the page's text is the English, standing in for a translation not yet written. */
+  fallback?: boolean;
+  /** The locales that have the page in their own words, for a page whose text is a document. */
+  translations?: string[];
+  noindex?: boolean;
+}
+
+const { title, description, image, type, home = false, locale = DEFAULT_LOCALE, path, fallback = false, translations, noindex } = Astro.props;
+const strings = ui(locale);
+const to = (p: string) => localePath(locale, p);
+---
+
+<!doctype html>
+<html lang={locale} dir={LOCALES[locale]?.dir ?? 'ltr'}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <SEO
+      title={title}
+      description={description}
+      image={image}
+      type={type}
+      home={home}
+      locale={locale}
+      path={path}
+      fallback={fallback}
+      translations={translations}
+      noindex={noindex}
+    />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  </head>
+  <body class="bg-white text-gray-900 min-h-screen flex flex-col">
+    <header class="border-b border-gray-200">
+      <div class="max-w-5xl mx-auto px-6 py-2.5 flex flex-col items-start gap-1 sm:flex-row sm:items-center sm:justify-between sm:gap-0">
+        <a href={to('/')} class="text-lg font-mono font-semibold tracking-tight hover:text-gray-600">
+          ltr8.io
+        </a>
+        <nav class="flex flex-wrap items-center gap-x-5 gap-y-1 sm:gap-6 text-sm text-gray-600">
+          <a href={`${to('/')}#libraries`} class="hover:text-gray-900">{strings['nav.projects']}</a>
+          <a href={`${to('/')}#languages`} class="hover:text-gray-900">{strings['nav.languages']}</a>
+          <a href="https://tson.io" rel="noopener" target="_blank" class="hover:text-gray-900">TSON</a>
+          <a href="https://github.com/ltr8-io" rel="noopener" target="_blank" class="hover:text-gray-900">GitHub</a>
+        </nav>
+      </div>
+    </header>
+
+    <main class="flex-1">
+      <slot />
+    </main>
+
+    <footer class="border-t border-gray-200 mt-8">
+      <div class="max-w-5xl mx-auto px-6 py-8 text-sm text-gray-500 flex flex-col gap-1 sm:gap-6 sm:flex-row sm:justify-between sm:items-start">
+        <div>
+          <span>{strings['site.tagline']}</span>
+          <div class="text-xs text-gray-400 mt-1">
+            {strings['site.contentLicense']}{' '}
+            <a
+              href="https://creativecommons.org/licenses/by-sa/4.0/"
+              rel="license noopener"
+              target="_blank"
+              class="underline hover:text-gray-600"
+            >CC BY-SA 4.0</a>.
+          </div>
+          <div class="text-xs text-gray-400 mt-1">
+            {strings['site.license']}{' '}
+            <a
+              href="https://www.apache.org/licenses/LICENSE-2.0"
+              rel="noopener"
+              target="_blank"
+              class="underline hover:text-gray-600"
+            >Apache License 2.0</a>.
+          </div>
+          {LOCALE_CODES.length > 1 && (
+            <nav aria-label={strings['locale.label']} class="text-xs text-gray-400 mt-3 flex flex-wrap gap-x-3 gap-y-1">
+              {LOCALE_CODES.map((code) =>
+                code === locale ? (
+                  <span class="text-gray-700" aria-current="true">{LOCALES[code].name}</span>
+                ) : (
+                  <a href={localePath(code, path)} hreflang={code} lang={code} class="underline hover:text-gray-600">
+                    {LOCALES[code].name}
+                  </a>
+                ),
+              )}
+            </nav>
+          )}
+        </div>
+        <div class="sm:text-right">
+          <div class="text-xs text-gray-400">
+            &copy; 2026{' '}
+            <a
+              href="https://litterat.io"
+              rel="noopener"
+              target="_blank"
+              class="underline hover:text-gray-600"
+            >Litterat Pty Ltd</a>.
+          </div>
+          <div class="mt-1">ltr8.io</div>
+        </div>
+      </div>
+    </footer>
+  </body>
+</html>

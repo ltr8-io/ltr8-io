@@ -1,0 +1,316 @@
+---
+title: "ltr8-unicode-identifier"
+description: "ltr8-unicode-identifier is a Java library for validating names written in Unicode. It says whether a string is a valid identifier, puts text into a form in which two spellings of one name are equal, and finds names that look alike. It implements three Unicode standards:"
+source:
+  repository: ltr8-unicode-identifier-java
+  ref: v1.0.0-2-gd2c12fb
+  path: README.md
+---
+
+ltr8-unicode-identifier is a Java library for validating names written in Unicode. It says whether a string is a
+valid identifier, puts text into a form in which two spellings of one name are equal, and finds names that look alike.
+It implements three Unicode standards:
+
+- **Unicode Identifiers and Syntax**
+  ([UAX #31](https://www.unicode.org/reports/tr31/))
+  says which characters may start a name and which may continue one, the rule behind the identifiers of most
+  programming languages. An `IdentifierProfile` is that rule with the characters a format adds or leaves out.
+- **Unicode Normalization Forms**
+  ([UAX #15](https://www.unicode.org/reports/tr15/))
+  defines the forms in which equivalent spellings become one string: `é` may be a single character or an `e`
+  followed by a combining accent, and the two are equal only once both are in the same form. `Normalization` is
+  NFC, NFD, NFKC and NFKD, with `NFKC_Casefold` for names compared without case.
+- **Unicode Security Mechanisms**
+  ([UTS #39](https://www.unicode.org/reports/tr39/))
+  defends against names that deceive. It gives the characters recommended for identifiers, the skeleton that
+  look-alike strings share, as `admin` does with the same word begun by the Cyrillic letter U+0430, and the
+  restriction levels that limit how scripts mix in one name. These are methods of `Unicode`, and a
+  `ConfusableScope` checks a set of names.
+
+## A first look
+
+`Unicode` is the way in: the library is its methods, the values they return and the enums those take (`Normalization`,
+`RestrictionLevel`, `UnicodeVersion`). Its static methods need no Unicode version; `Unicode.runtime()` is the version
+of the running JDK, for those that read a version's tables.
+
+An identifier profile says which strings are names: the UAX #31 shape `Start Continue* (Medial Continue+)*`, each set
+drawn from a Unicode property and adjusted, and the form the text must be in.
+
+```java
+IdentifierProfile names = Unicode.identifierProfile()   // XID_Start, XID_Continue, NFC
+        .startAdd("_")
+        .normalization(Normalization.NFKC_CASEFOLD)
+        .build();
+
+names.violation("total_count");                                // Optional.empty
+names.violation("Total").orElseThrow().rule();                 // NOT_NORMALIZED
+names.violation(Normalization.NFKC_CASEFOLD.apply("Total"));   // Optional.empty: "total"
+
+Violation refused = names.violation("2nd_place").orElseThrow();
+refused.rule();        // NOT_START_CHARACTER
+refused.index();       // 0
+refused.codePoint();   // 0x32, the digit 2
+refused.message();
+// '2nd_place': U+0032 at index 0 cannot start an identifier -- its Start characters are XID_Start and '_'
+```
+
+Two names that read alike share a skeleton, so a set of names can be checked for look-alikes:
+
+```java
+Unicode unicode = Unicode.runtime();
+unicode.confusable("admin", "\u0430dmin");   // true: Cyrillic a
+unicode.firstCollision(List.of("order", "payment", "payrnent"));
+// Optional[Collision[first=payment, second=payrnent]]
+```
+
+## Requirements
+
+- Java 21 or later.
+- JPMS module `io.ltr8.unicode.identifier`, exporting the package `io.ltr8.unicode.identifier`.
+- No dependencies.
+- Maven coordinates `io.ltr8:ltr8-unicode-identifier:1.0.0`, on Maven Central:
+
+  ```kotlin
+  implementation("io.ltr8:ltr8-unicode-identifier:1.0.0")
+  ```
+
+  ```xml
+  <dependency>
+      <groupId>io.ltr8</groupId>
+      <artifactId>ltr8-unicode-identifier</artifactId>
+      <version>1.0.0</version>
+  </dependency>
+  ```
+
+## A tour by task
+
+**Is this text an identifier?** `Unicode.identifierProfile()` returns a builder that starts as UAX #31's default
+identifier in NFC. A caller states what differs: `startBase`, `continueBase` or `base` for both (`XID`, `ID`, `ASCII`
+or `NONE`); `startAdd`, `continueAdd`, `medial` and `exclude`, each adding the code points of a string to its set; and
+`normalization`. `build()` refuses a profile that would admit nothing or admit ambiguously, with an
+`IllegalArgumentException`, and the builder's `incoherence()` lists why without throwing. The profile answers with the
+same names. `violation(text)` returns the `Violation` or empty. `identifierEnd(text, from)` is where the name that
+starts at an index ends, for a tokenizer, or that index where none starts; it judges the shape alone, and `violation`
+the form and the joiner contexts of the name found. `isStart(cp)`, `isContinue(cp)` and `isMedial(cp)` are the
+profile's character classes and `isIdentifierCharacter(cp)` their union, which leave where a medial may stand to the
+other two. `adds(cp)` says whether a code point is one of the profile's own additions. `Unicode.isXidStart`,
+`Unicode.isXidContinue`, `Unicode.isIdStart` and `Unicode.isIdContinue` are the bare properties, and
+`Unicode.joinerPermitted(text, index)` is UTS #39 §3.1.1.1's rule for the `Unicode.ZWNJ` or `Unicode.ZWJ` at an index,
+which every profile applies.
+
+```java
+import io.ltr8.unicode.identifier.IdentifierProfile.Base;
+
+IdentifierProfile header = Unicode.identifierProfile()
+        .base(Base.ASCII).medial("-").normalization(Normalization.ASCII_CASEFOLD).build();
+header.violation("content-type");   // Optional.empty
+header.violation("content--type");
+// Optional[Violation[rule=MEDIAL_AFTER_MEDIAL, index=8, codePoint=45,
+//     message='content--type': U+002D at index 8 follows another medial character]]
+```
+
+**Is this character space, or invisible?** The properties `java.lang.Character` lacks are static methods of `Unicode`.
+`isWhitespace(cp)` is Unicode's White_Space, which `Character.isWhitespace` is not; `isPatternWhitespace(cp)` is the
+eleven characters a syntax following UAX #31 reads as space between tokens, a set that never changes; and
+`isDefaultIgnorable(cp)` is a character rendered as nothing where it is not supported, so that text holding one can
+read as the text without it. `joiningType(cp)` is Joining_Type, how a character joins its neighbours in a cursive
+script, and `isVirama(cp)` the sign that joins an Indic conjunct: the two properties a rule about a joiner's context
+reads.
+
+```java
+Unicode.isWhitespace('\u00A0');          // true: no-break space, which Character.isWhitespace refuses
+Unicode.isPatternWhitespace('\u00A0');   // false
+Unicode.isPatternWhitespace('\u200E');   // true: LEFT-TO-RIGHT MARK
+Unicode.isDefaultIgnorable('\u00AD');    // true: soft hyphen
+Unicode.joiningType('\u0628');           // DUAL_JOINING: ARABIC LETTER BEH
+Unicode.isVirama('\u094D');              // true: DEVANAGARI SIGN VIRAMA
+```
+
+**Which form do I compare in?** `Normalization` is `NONE`, `NFC`, `NFD`, `NFKC`, `NFKD`, `NFKC_CASEFOLD` or
+`ASCII_CASEFOLD`. `apply(text)` puts text into the form and `isNormalized(text)` says whether it already is. A form
+is a `UnaryOperator<String>`, so it stands where a function over text is wanted, as in
+`names.map(Normalization.NFKC_CASEFOLD)`. `Unicode.nfc`, `Unicode.nfkc` and `Unicode.nfkcCasefold` are the same
+forms as static calls.
+
+```java
+Normalization.NFKC.apply("\uFB01le");                // "file", from the fi ligature
+Normalization.NFKC_CASEFOLD.apply("Stra\u00DFe");    // "strasse"
+Normalization.ASCII_CASEFOLD.apply("Content-Type");  // "content-type"
+Normalization.NFC.isNormalized("cafe\u0301");        // false: e and a combining acute
+```
+
+**Does this name read like another?** `unicode.skeleton(text)` is UTS #39's skeleton: two strings are confusable
+exactly when their skeletons are equal. `unicode.confusable(first, second)` asks it of two strings, a string never
+being confusable with itself, `unicode.firstCollision(names)` checks a whole set, and a `ConfusableScope` takes names
+one at a time: `add(name)` reports the earlier name it reads alike with, `lookAlike(name)` asks the same and adds
+nothing, and `size()` counts the names held. A skeleton folds no case, so `PayPal` and `paypal` are not confusable:
+fold names compared without regard to case first, with `NFKC_CASEFOLD`. From Unicode 15.1 a skeleton leaves out the
+characters that render as nothing, as UTS #39 does from that version, so a soft hyphen or a joiner inside a name does
+not tell it from the name without one.
+
+```java
+ConfusableScope keys = Unicode.runtime().confusableScope();
+keys.add("l0g");   // Optional.empty
+keys.add("I0g");   // Optional[Collision[first=l0g, second=I0g]]
+```
+
+**Should this character be in a name at all?** `unicode.isIdentifierAllowed(cp)` is UTS #39's General Security
+Profile, which drops obsolete, technical and limited-use characters. `unicode.restrictedCharacter(text, profile)`
+applies it to a name, counting the profile's own additions as allowed.
+
+**Does this text mix scripts?** `unicode.scriptExtensions(cp)` is the set of scripts a character is used with: its
+Script_Extensions where the version lists one, as U+0640 ARABIC TATWEEL is used with Arabic, Syriac and others, and its
+Script otherwise. `RestrictionLevel` is UTS #39 §5.2's levels, from `ASCII_ONLY` to `UNRESTRICTED`, and
+`unicode.admits(level, text)` judges text by one, from those sets as §5.1 resolves them: Han with kana is one script,
+Japanese, and Latin with U+064B ARABIC FATHATAN two. `admits(level, text, alsoAdmitted)` adds script combinations
+the caller allows, `restrictionLevel(text)` names the tightest level the text meets in one scan, and `scripts(text)`
+names the scripts a refusal mixed; each has a form over a range, `(text, from, to)`. They judge scripts alone: §5.2
+also asks that every character be `Identifier_Status=Allowed` at each level but `UNRESTRICTED`
+(`level.restrictsCharacters()`), which is `restrictedCharacter(text, profile)`. `admits(level, text, profile)` and
+`restrictionLevel(text, profile)` judge the level entire, and only the second answers `UNRESTRICTED`:
+
+```java
+Unicode unicode = Unicode.runtime();
+String name = "id_\u043F\u043E\u043B\u044C";   // Latin and Cyrillic
+unicode.admits(RestrictionLevel.MODERATELY_RESTRICTIVE, name);                       // false
+unicode.admits(RestrictionLevel.MODERATELY_RESTRICTIVE, name,
+        List.of(Set.of(UnicodeScript.LATIN, UnicodeScript.CYRILLIC)));               // true
+unicode.restrictionLevel(name);                                                      // MINIMALLY_RESTRICTIVE
+unicode.scripts(name);                                                               // [LATIN, CYRILLIC]
+```
+
+A level judges one string alone and refuses every mixed-script name it does not admit; where the names of a set are
+known, a `ConfusableScope` refuses only a real collision.
+
+## Rules a newcomer meets
+
+- **A code point is an `int`, text is a `String`, and an index counts UTF-16 units.** The ranges `Unicode.admits`
+  judges, the position `Unicode.joinerPermitted` takes, and a `Violation`'s `index` are `String` indices.
+- **A check returns a `Violation`; it does not throw.** `IdentifierProfile.violation` and
+  `Unicode.restrictedCharacter` return `Optional<Violation>`, empty when the text passes, and
+  `IdentifierProfile.Builder.incoherence` a `List<Violation>`. Its `rule`, `index` and `codePoint` are the contract: a
+  caller routes on the rule and points at the index and code point, each -1 where a refusal has no place, as an
+  empty text has none. Its `message` is not: it is English for a person, names the offending code point as
+  `U+XXXX` because much of what is refused is invisible, and may change.
+- **A profile judges text already in its form.** `violation` refuses text that is not in the profile's `Normalization`
+  rather than normalising it. Put the text into the form first and store it that way; equal names are then equal
+  strings.
+- **ZWNJ and ZWJ are `XID_Continue`, and a profile admits them only where they shape text.** `violation` admits a joiner
+  only in UTS #39 §3.1.1.1's contexts: under an NFC profile, a Persian word that needs ZWNJ passes and `ad`, U+200C,
+  `min` does not. `NFKC_CASEFOLD` removes both joiners, so a profile in that form admits neither. The property holds
+  the joiners from Unicode 15.1; `isXidContinue` and `isIdContinue` answer the same on Java 21, whose Unicode is 15.0.
+- **Data never throws; a caller's error does, at once.** Input that is data has an answer, and where a rule cannot
+  hold on it the answer is the refusing one. An `int` outside 0..10FFFF is no code point: every predicate answers
+  false and `Unicode.joiningType` answers `NON_JOINING`. Empty text has an answer, and an identifier profile's
+  `violation("")` is an `EMPTY` violation with no place. An index in bounds that is not at the character a rule is
+  about answers false, so `Unicode.joinerPermitted` is false off a joiner. `null`, or a collection holding `null`,
+  throws `NullPointerException`, and an index or range outside the text `IndexOutOfBoundsException`, each before any
+  other effect. Text not in the form a method requires, NFC for `Unicode.joinerPermitted`, stays a precondition,
+  since a check on every call would undo the cheap valid path: the answer is unspecified, and never an exception.
+  `UnicodeVersion.of` parses configuration, so a version not carried is an `IllegalArgumentException`, and so is an
+  incoherent profile to `IdentifierProfile.Builder.build`.
+- **Everything is immutable and thread-safe, save one.** The classes are static functions and immutable values; a
+  `ConfusableScope` is a mutable set for one thread.
+- **Text already in a form comes back as itself.** Every form's `apply` returns the same instance when nothing
+  changes, so a caller that normalises before every comparison keeps the one string. `NFC.isNormalized` allocates
+  nothing on text with no character at or above U+0300, which is most names.
+
+## Unicode version
+
+Most properties are read from the running JDK: `java.lang.Character` (General_Category, Script, the identifier
+properties) and `java.text.Normalizer`. A table that differs between versions only at newly assigned code
+points is carried at the newest version and read only where the JDK assigns. UTS #39's two data files,
+`IdentifierStatus.txt` and `confusables.txt`, and `ScriptExtensions.txt`, whose property the JDK does not expose,
+change for characters that already existed, so they are carried for each `UnicodeVersion` (15.0, 15.1, 16.0, 17.0 and
+18.0, what Java 21 to 28 ship), and a `Unicode` answers from one version's three: `isIdentifierAllowed(cp)`,
+`skeleton(text)` and `scriptExtensions(cp)`, and `admits(level, text)`, which judges a restriction level's script
+conditions by them.
+
+`Unicode.runtime()` is the JDK's version. The JDK states none, and one code point does not prove it: an update release
+may carry a single character of a later version, as the updates of Java 8 and 11 took U+32FF from Unicode 12.1. So the
+first call compares the JDK's General_Category at every code point with a fingerprint of each carried version, a pass
+of about 15 ms, once; an exact match is the version.
+
+A JDK that matches none, one newer than every table or one with a character backported, gets the newest version all
+of whose newly assigned characters it assigns (the oldest, if none), and one warning through `System.Logger` naming
+that version.
+
+`Unicode.ofVersion(UnicodeVersion.V16_0)` forces a version. It changes those three tables and the rules a skeleton
+and a restriction level apply, and nothing else: a rule is its version's, as the tables are -- whether a skeleton
+removes the default ignorable code points (from 15.1), the writing systems UTS #39 §5.1 adds to a script set (Hntl
+from 18.0) and UAX #31 Table 5's Recommended scripts (Bopomofo until 16.0). General_Category, Script, the identifier
+properties and normalization stay the JDK's. A version newer than the JDK's names scripts the JDK's `UnicodeScript`
+has no constant for, and `scriptExtensions` leaves those out.
+
+**A forced version answers as that version does only for text whose every character both it and the JDK assign.**
+Where the two disagree about a character, the tables are the forced version's and its Script and decomposition the
+JDK's, and the answer is neither version's own:
+
+- **Forced newer than the JDK.** A character the JDK does not assign has the Script Unknown, whatever the forced
+  tables say of it. On Java 21 forcing 15.1, U+2EBF0, a Han ideograph new in 15.1, is `Identifier_Status=Allowed`
+  and Han text holding it is not single-script; and two scripts the JDK cannot name are one script, Unknown. A
+  script set cut to the scripts the JDK names can part two characters that share only a script it lacks: U+0CE6 and
+  U+A8F1 share Tulu-Tigalari from 16.0, and are mixed-script on Java 21. A character that gained a decomposition
+  after the JDK's version is its own skeleton.
+- **Forced older than the JDK.** A character newer than the forced version keeps the JDK's Script and
+  decomposition, so text holding one can meet a level that version would refuse. No such character is
+  `Identifier_Status=Allowed` in the forced version, so `restrictedCharacter` and the forms that take a profile
+  refuse it.
+
+For the same answer on every Java, force a version no newer than the oldest Java's and admit only the characters
+that version allows: each of them is assigned on every one of those Javas. `Unicode.latest()` forces the newest
+version carried, 18.0, which is the same tables on every Java and is newer than every released Java's own.
+
+## What it implements
+
+| Type                             | Implements                                                         | Data                            |
+|----------------------------------|--------------------------------------------------------------------|---------------------------------|
+| `Unicode` (static)               | UAX #31 `XID_Start`, `XID_Continue`, `ID_Start`, `ID_Continue`      | JDK, less two carried lists     |
+| `Unicode` (static)               | UAX #15 NFC; `toNFKC_Casefold` (The Unicode Standard §3.13)        | JDK, carried default ignorables |
+| `Unicode` (static)               | UCD `Default_Ignorable_Code_Point`                                 | carried                         |
+| `Unicode` (static)               | UCD `White_Space` and `Pattern_White_Space`                        | carried                         |
+| `Unicode`, `JoiningType`         | UCD Joining_Type and `Canonical_Combining_Class=9`                 | carried, JDK General_Category   |
+| `Normalization`                  | UAX #15 NFC, NFD, NFKC, NFKD; `toNFKC_Casefold`; ASCII case folding | JDK                             |
+| `IdentifierProfile`              | UAX #31 R1 default identifier syntax, with a profile               | the rows above and below        |
+| `Unicode`, `UnicodeVersion`      | UTS #39 §3.1 `Identifier_Status=Allowed` and §4 `skeleton()`       | carried, per version            |
+| `Unicode`, `UnicodeVersion`      | UAX #24 Script_Extensions                                          | carried per version, JDK Script |
+| `Unicode` (static)               | UTS #39 §3.1.1.1 limited contexts for ZWNJ and ZWJ                 | carried, JDK General_Category   |
+| `ConfusableScope`                | UTS #39 §4 distinctness over a set of names                        | `Unicode`                       |
+| `Unicode`, `RestrictionLevel`    | UTS #39 §5.1 resolved script set and §5.2 restriction levels       | Script_Extensions, per version  |
+
+Not covered: UAX #31's immutable identifiers (R2), pattern syntax (R3) and hashtags; and UTS #39's
+`Identifier_Type`, `bidiSkeleton()`, mixed-number detection and whole-script confusable sets. Without
+`bidiSkeleton()` a skeleton reads text in the order it is stored, which UTS #39 names `internalSkeleton` from 16.0.
+General_Category and Script are `java.lang.Character`'s and are not wrapped here.
+
+## Building
+
+```
+./gradlew build                  # compiles, generates the Javadoc and runs the tests
+./gradlew publishToMavenLocal    # installs io.ltr8:ltr8-unicode-identifier:1.0.1-SNAPSHOT in ~/.m2
+./gradlew generateUnicodeTables  # rewrites the carried tables from the Unicode data files
+```
+
+The build compiles for Java 21 on whichever JDK runs it, 21 or later, and the tests run on that JDK and against its
+Unicode version. To test on another, run the build with `JAVA_HOME` set to it.
+
+The Unicode data files the tables are generated from, and the tests hold them to, are in
+`src/tables/resources/io/ltr8/unicode/identifier/ucd/`, each as unicode.org serves it; `SOURCES.txt` there names
+where each came from. They are no part of the published jar.
+
+## Origin
+
+ltr8-unicode-identifier was written for [TSON](https://tson.io) (Typed Schema Object Notation), whose names are
+identifiers under a profile and are checked for look-alikes. It was developed as the module `ltr8-unicode` of TSON's
+Java implementation, [litterat/ltr8-io-tson-java](https://github.com/litterat/ltr8-io-tson-java), and moved here
+with its history because it knows nothing of TSON and is useful without it.
+
+## Licence
+
+Apache License 2.0; see [LICENSE](https://github.com/ltr8-io/ltr8-unicode-identifier-java/blob/main/LICENSE).
+
+The tables the library carries are derived from data files of the Unicode Character Database and of UTS #39, which
+are Copyright © 1991-2026 Unicode, Inc. and published under the
+[Unicode License V3](https://www.unicode.org/license.txt). [NOTICE](https://github.com/ltr8-io/ltr8-unicode-identifier-java/blob/main/NOTICE) says so, and each jar the build makes
+carries the licence, the notice and the Unicode License's own notice as `META-INF/LICENSE`, `META-INF/NOTICE` and
+`META-INF/LICENSE-unicode.txt`.

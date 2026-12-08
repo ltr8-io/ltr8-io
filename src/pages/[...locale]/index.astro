@@ -1,0 +1,207 @@
+---
+import Layout from '../../layout/Layout.astro';
+import Snippet from '../../components/Snippet.astro';
+import StatusChip from '../../components/StatusChip.astro';
+import { LANGUAGES } from '../../data/registry';
+import { localePath, localeStaticPaths, ui } from '../../i18n';
+import { documented, overviewFor } from '../../lib/docs';
+import {
+  implementationOf,
+  implementationPath,
+  implementationsIn,
+  installSnippets,
+  languageBySlug,
+  languagePath,
+  projectPath,
+  publishedProjects,
+  upcomingProjects,
+} from '../../lib/site';
+
+export const getStaticPaths = localeStaticPaths;
+
+const { locale } = Astro.props;
+const strings = ui(locale);
+const to = (path: string) => localePath(locale, path);
+
+const withDocs = await documented();
+const projects = await Promise.all(
+  publishedProjects.map(async (project) => ({
+    project,
+    overview: (await overviewFor(project.slug, locale)).entry.data,
+  })),
+);
+
+// What can be installed today: one line per released implementation.
+const installable = publishedProjects.flatMap((project) =>
+  project.implementations
+    .filter((impl) => impl.status === 'released')
+    .map((impl) => ({ project, impl, language: languageBySlug(impl.language), snippet: installSnippets(impl)[0] })),
+);
+
+const chipClass = 'inline-block font-mono text-xs font-semibold rounded-full px-3 py-1 bg-gray-100 text-teal-800 hover:underline';
+---
+
+<Layout title={strings['home.title']} description={strings['site.description']} home locale={locale} path="/">
+  <!-- ═══ Hero ═══ -->
+  <div class="max-w-5xl mx-auto px-6 pt-5 pb-5">
+    <div class="grid md:grid-cols-2 gap-8">
+      <div class="flex flex-col">
+        <h1 class="text-xl min-[375px]:text-2xl sm:text-3xl md:text-[26px] lg:text-[34px] font-bold font-mono tracking-tight mb-3 leading-tight">
+          <span class="block whitespace-nowrap">{strings['home.hero.line1']}</span>
+          <span class="block whitespace-nowrap text-teal-700">{strings['home.hero.line2']}</span>
+        </h1>
+        <p class="text-gray-500" set:html={strings['home.hero.body']} />
+      </div>
+      <div class="self-center min-w-0 bg-teal-900 text-teal-50 rounded-xl px-5 py-4">
+        <h2 class="text-xs font-semibold uppercase tracking-widest text-teal-300/80 mb-3">{strings['home.install.heading']}</h2>
+        <div class="grid gap-3">
+          {installable.map(({ project, impl, language, snippet }) => (
+            <div class="min-w-0">
+              <a href={to(implementationPath(project, impl.language))} class="font-mono text-xs text-teal-200 hover:underline">
+                {project.title} · {language.name} · {impl.version}
+              </a>
+              <pre class="bg-gray-950 border border-teal-700/60 rounded-md px-3 py-2 mt-1 text-[13px] leading-6 overflow-x-auto"><code>{snippet.code}</code></pre>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══ The matrix: every project, in every language ═══ -->
+  <div id="libraries" class="max-w-5xl mx-auto px-6 pt-10 scroll-mt-6">
+    <div class="font-mono text-xs font-semibold uppercase tracking-widest text-teal-800 mb-2">{strings['home.matrix.eyebrow']}</div>
+    <h2 class="text-2xl md:text-3xl font-bold font-mono tracking-tight mb-3">{strings['home.matrix.heading']}</h2>
+    <p class="text-gray-500 max-w-3xl mb-6">{strings['home.matrix.body']}</p>
+    <div class="table-scroll border border-gray-200 rounded-md">
+      <table class="w-full text-sm">
+        <thead>
+          <tr class="border-b border-gray-200 bg-gray-50 text-left">
+            <th scope="col" class="px-4 py-3 font-mono text-xs font-semibold uppercase tracking-widest text-gray-500">{strings['home.matrix.library']}</th>
+            {LANGUAGES.map((language) => (
+              <th scope="col" class="px-4 py-3 font-semibold whitespace-nowrap">
+                <a href={to(languagePath(language))} class="hover:underline">{language.name}</a>
+                <div class="font-mono text-[11px] font-normal text-gray-400">{language.registry}</div>
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {publishedProjects.map((project) => (
+            <tr class="border-b border-gray-200 last:border-b-0 align-top">
+              <th scope="row" class="px-4 py-4 text-left font-normal min-w-56">
+                <a href={to(projectPath(project))} class="font-semibold hover:underline">{project.title}</a>
+                <div class="font-mono text-xs text-gray-500 mt-0.5">{project.name}</div>
+                <div class="text-xs text-gray-400 mt-1">{project.standards.map((s) => s.id).join(' · ')}</div>
+              </th>
+              {LANGUAGES.map((language) => {
+                const impl = implementationOf(project, language.slug);
+                const href = withDocs.has(`${project.slug}/${language.slug}`)
+                  ? to(implementationPath(project, language.slug))
+                  : undefined;
+                return (
+                  <td class="px-4 py-4">
+                    {impl ? <StatusChip impl={impl} locale={locale} href={href} /> : <span class="text-gray-300" aria-label={strings['status.none']}>—</span>}
+                  </td>
+                );
+              })}
+            </tr>
+          ))}
+          {upcomingProjects.map((project) => (
+            <tr class="border-b border-gray-200 last:border-b-0 align-top bg-gray-50/60">
+              <th scope="row" class="px-4 py-4 text-left font-normal">
+                <a href={project.home} rel="noopener" target="_blank" class="font-semibold hover:underline">{project.title} ↗</a>
+                <div class="text-xs text-gray-400 mt-1">{strings['home.matrix.upcoming']}</div>
+              </th>
+              {LANGUAGES.map((language) => {
+                const impl = implementationOf(project, language.slug);
+                return (
+                  <td class="px-4 py-4">
+                    {impl ? <StatusChip impl={impl} locale={locale} /> : <span class="text-gray-300" aria-label={strings['status.none']}>—</span>}
+                  </td>
+                );
+              })}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- ═══ Each project: what it is, and a first look in each language ═══ -->
+  <div class="max-w-5xl mx-auto px-6 pt-8">
+    {projects.map(({ project, overview }) => (
+      <div class="grid md:grid-cols-[5fr_7fr] gap-5 md:gap-8 py-7 border-t border-gray-200 first:border-t-0 last:border-b">
+        <div>
+          <div class="flex flex-wrap gap-1.5 mb-2">
+            {project.standards.map((standard) => (
+              <a href={standard.url} rel="noopener" target="_blank" title={standard.title} class={chipClass}>{standard.id}</a>
+            ))}
+          </div>
+          <h3 class="text-lg font-semibold mb-1.5">
+            <a href={to(projectPath(project))} class="hover:underline">{overview.title}</a>
+          </h3>
+          <p class="text-sm text-gray-500 max-w-md">{overview.summary}</p>
+          <a href={to(projectPath(project))} class="inline-block font-mono text-sm font-semibold text-teal-700 hover:underline pt-3">{strings['home.projects.more']}</a>
+        </div>
+        <div class="grid gap-3 content-start min-w-0">
+          {project.implementations.filter((impl) => impl.sample).map((impl) => {
+            const language = languageBySlug(impl.language);
+            const state = impl.status === 'released' ? impl.version : strings[`status.${impl.status}`];
+            return <Snippet tag={`${language.name} · ${state}`} code={impl.sample!} lang={language.highlight} accent={impl.status === 'released'} />;
+          })}
+        </div>
+      </div>
+    ))}
+  </div>
+
+  <!-- ═══ What each library holds to ═══ -->
+  <div class="max-w-5xl mx-auto px-6 pt-8">
+    <div class="bg-gray-900 text-gray-200 rounded-xl px-8 py-10 md:px-10">
+      <h2 class="text-sm font-semibold uppercase tracking-widest text-gray-400 mb-3">{strings['home.principles.eyebrow']}</h2>
+      <p class="font-mono font-semibold text-xl md:text-2xl leading-snug max-w-2xl" set:html={strings['home.principles.heading']} />
+      <div class="grid sm:grid-cols-2 gap-x-8 gap-y-5 pt-7">
+        {strings['home.principles'].map((principle) => (
+          <div>
+            <h3 class="font-semibold text-gray-100 text-sm mb-1">{principle.title}</h3>
+            <p class="text-sm text-gray-400">{principle.body}</p>
+          </div>
+        ))}
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══ By programming language ═══ -->
+  <div id="languages" class="max-w-5xl mx-auto px-6 pt-16 scroll-mt-6">
+    <div class="font-mono text-xs font-semibold uppercase tracking-widest text-teal-800 mb-2">{strings['home.languages.eyebrow']}</div>
+    <h2 class="text-2xl md:text-3xl font-bold font-mono tracking-tight mb-3">{strings['home.languages.heading']}</h2>
+    <p class="text-gray-500 max-w-3xl mb-6">{strings['home.languages.body']}</p>
+    <div class="grid md:grid-cols-3 gap-4">
+      {LANGUAGES.map((language) => (
+        <a href={to(languagePath(language))} class="block border border-gray-200 rounded-md p-5 hover:border-gray-400">
+          <div class="font-mono text-xs font-semibold uppercase tracking-widest text-teal-800">{language.registry}</div>
+          <h3 class="font-semibold mt-1.5 mb-2">{language.name}</h3>
+          <ul class="text-sm text-gray-500 grid gap-1">
+            {implementationsIn(language.slug).map(({ project, impl }) => (
+              <li class="flex items-baseline justify-between gap-3">
+                <span>{project.title}</span>
+                <span class="font-mono text-xs text-gray-400 whitespace-nowrap">
+                  {impl.status === 'released' ? impl.version : strings[`status.${impl.status}`]}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </a>
+      ))}
+    </div>
+  </div>
+
+  <!-- ═══ Origin ═══ -->
+  <div class="max-w-5xl mx-auto px-6 pt-8">
+    <div class="bg-gray-900 text-gray-200 rounded-xl px-8 py-10 md:px-10">
+      <h2 class="text-sm font-semibold uppercase tracking-widest text-gray-400 mb-3">{strings['home.origin.eyebrow']}</h2>
+      <p class="font-mono font-semibold text-xl md:text-2xl leading-snug max-w-xl" set:html={strings['home.origin.heading']} />
+      <p class="mt-4 text-sm text-gray-400" set:html={strings['home.origin.body']} />
+    </div>
+  </div>
+</Layout>

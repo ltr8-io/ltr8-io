@@ -1,0 +1,130 @@
+---
+import { render } from 'astro:content';
+import { Code } from 'astro:components';
+import Layout from '../../../layout/Layout.astro';
+import StatusChip from '../../../components/StatusChip.astro';
+import { LOCALES, localePath, localeStaticPaths, ui } from '../../../i18n';
+import { documented, overviewFor, translationsOf } from '../../../lib/docs';
+import {
+  implementationPath,
+  installSnippets,
+  languageBySlug,
+  languagePath,
+  projectBySlug,
+  projectPath,
+  publishedProjects,
+  registryUrl,
+} from '../../../lib/site';
+
+export function getStaticPaths() {
+  return localeStaticPaths().flatMap(({ params, props }) =>
+    publishedProjects.map((project) => ({
+      params: { ...params, project: project.slug },
+      props,
+    })),
+  );
+}
+
+const { locale } = Astro.props;
+const strings = ui(locale);
+const to = (path: string) => localePath(locale, path);
+
+const project = projectBySlug(Astro.params.project);
+const { entry, fallback } = await overviewFor(project.slug, locale);
+const { title, tagline, description } = entry.data;
+const { Content } = await render(entry);
+const withDocs = await documented();
+const translations = await translationsOf(project.slug, 'overview');
+
+const chipClass = 'inline-block font-mono text-xs font-semibold rounded-full px-3 py-1 bg-gray-100 text-teal-800 hover:underline';
+const linkClass = 'font-mono text-sm font-semibold text-teal-700 hover:underline';
+---
+
+<Layout title={title} description={description} locale={locale} path={projectPath(project)} fallback={fallback} translations={translations}>
+  <div class="max-w-5xl mx-auto px-6 py-10">
+
+    <!-- Breadcrumb -->
+    <nav class="text-sm text-gray-500 mb-8 flex items-center gap-1.5">
+      <a href={`${to('/')}#libraries`} class="hover:text-gray-900">{strings['nav.projects']}</a>
+      <span>/</span>
+      <span class="text-gray-700">{title}</span>
+    </nav>
+
+    {fallback && (
+      <p class="text-sm text-amber-900 bg-amber-50 border border-amber-200 rounded-md px-4 py-3 mb-8">
+        {strings['fallback.notice'](LOCALES[locale].name)}
+      </p>
+    )}
+
+    <!-- Header -->
+    <header class="mb-10">
+      <p class="text-sm font-mono text-gray-400 mb-2">{project.name}</p>
+      <h1 class="text-3xl font-bold font-mono tracking-tight leading-tight mb-3">{title}</h1>
+      <p class="text-lg text-gray-500 max-w-3xl">{tagline}</p>
+      <div class="flex flex-wrap items-center gap-x-2 gap-y-1.5 mt-5 text-sm text-gray-500">
+        <span class="mr-1">{strings['project.standards']}</span>
+        {project.standards.map((standard) => (
+          <a href={standard.url} rel="noopener" target="_blank" title={standard.title} class={chipClass}>{standard.id}</a>
+        ))}
+        {project.license && (
+          <span class="ml-2">{strings['project.license']}: <span class="font-mono text-gray-700">{project.license}</span></span>
+        )}
+      </div>
+    </header>
+
+    <!-- One card per programming language -->
+    <section class="mb-12">
+      <h2 class="font-mono text-xs font-semibold uppercase tracking-widest text-teal-800 mb-3">{strings['project.implementations']}</h2>
+      <div class="grid md:grid-cols-2 gap-4">
+        {project.implementations.map((impl) => {
+          const language = languageBySlug(impl.language);
+          const hasDocs = withDocs.has(`${project.slug}/${impl.language}`);
+          const registry = registryUrl(impl);
+          return (
+            <div class="border border-gray-200 rounded-md p-5 min-w-0">
+              <div class="flex items-center justify-between gap-3 mb-3">
+                <h3 class="font-semibold text-lg">
+                  <a href={to(languagePath(language))} class="hover:underline">{language.name}</a>
+                </h3>
+                <StatusChip impl={impl} locale={locale} />
+              </div>
+              <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm mb-4">
+                <dt class="text-gray-400">{strings['project.package']}</dt>
+                <dd class="font-mono text-gray-700 break-all">{impl.package}</dd>
+                <dt class="text-gray-400">{strings['project.requires']}</dt>
+                <dd class="text-gray-700">{impl.requires}</dd>
+              </dl>
+              {installSnippets(impl).map((snippet) => (
+                <div class="sample border border-gray-200 rounded-md mb-3 min-w-0">
+                  <div class="font-mono text-[11px] uppercase tracking-widest text-gray-400 px-3.5 pt-2">{snippet.tool}</div>
+                  <div class="px-3.5 pb-3 pt-1 text-[13px] leading-6 min-w-0">
+                    <Code code={snippet.code} lang={snippet.lang as any} theme="github-light" />
+                  </div>
+                </div>
+              ))}
+              <div class="flex flex-wrap items-center gap-x-5 gap-y-1 pt-1">
+                {hasDocs ? (
+                  <a href={to(implementationPath(project, impl.language))} class={linkClass}>{strings['project.docs']}</a>
+                ) : (
+                  <span class="text-sm text-gray-400">{strings['project.noDocs']}</span>
+                )}
+                {impl.repository && (
+                  <a href={impl.repository} rel="noopener" target="_blank" class="text-sm text-gray-500 hover:text-gray-900">{strings['project.repository']} ↗</a>
+                )}
+                {registry && (
+                  <a href={registry} rel="noopener" target="_blank" class="text-sm text-gray-500 hover:text-gray-900">{strings['project.registry'](language.registry)} ↗</a>
+                )}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </section>
+
+    <!-- The project in prose -->
+    <article class="prose prose-gray max-w-3xl">
+      <Content />
+    </article>
+
+  </div>
+</Layout>

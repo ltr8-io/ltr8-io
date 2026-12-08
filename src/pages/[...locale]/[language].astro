@@ -1,0 +1,105 @@
+---
+import Layout from '../../layout/Layout.astro';
+import Snippet from '../../components/Snippet.astro';
+import StatusChip from '../../components/StatusChip.astro';
+import { LANGUAGES } from '../../data/registry';
+import { localePath, localeStaticPaths, ui } from '../../i18n';
+import { documented, overviewFor } from '../../lib/docs';
+import {
+  implementationPath,
+  implementationsIn,
+  installSnippets,
+  languageBySlug,
+  languagePath,
+  projectPath,
+  registryUrl,
+} from '../../lib/site';
+
+// A language's page holds no content of its own: it is the registry read down one column.
+export function getStaticPaths() {
+  return localeStaticPaths().flatMap(({ params, props }) =>
+    LANGUAGES.map((language) => ({
+      params: { ...params, language: language.slug },
+      props,
+    })),
+  );
+}
+
+const { locale } = Astro.props;
+const strings = ui(locale);
+const to = (path: string) => localePath(locale, path);
+
+const language = languageBySlug(Astro.params.language);
+const withDocs = await documented();
+const rows = await Promise.all(
+  implementationsIn(language.slug).map(async ({ project, impl }) => ({
+    project,
+    impl,
+    overview: (await overviewFor(project.slug, locale)).entry.data,
+    hasDocs: withDocs.has(`${project.slug}/${impl.language}`),
+  })),
+);
+const linkClass = 'font-mono text-sm font-semibold text-teal-700 hover:underline';
+---
+
+<Layout
+  title={strings['language.title'](language.name)}
+  description={strings['language.description'](language.name, language.registry)}
+  locale={locale}
+  path={languagePath(language)}
+>
+  <div class="max-w-5xl mx-auto px-6 py-10">
+
+    <!-- Breadcrumb -->
+    <nav class="text-sm text-gray-500 mb-8 flex items-center gap-1.5">
+      <a href={`${to('/')}#languages`} class="hover:text-gray-900">{strings['nav.languages']}</a>
+      <span>/</span>
+      <span class="text-gray-700">{language.name}</span>
+    </nav>
+
+    <header class="mb-8">
+      <p class="text-sm font-mono text-gray-400 mb-2">{language.registry}</p>
+      <h1 class="text-3xl font-bold font-mono tracking-tight leading-tight mb-3">{strings['language.title'](language.name)}</h1>
+      <p class="text-lg text-gray-500 max-w-3xl">{strings['language.body'](language.registry)}</p>
+    </header>
+
+    {rows.length === 0 && <p class="text-gray-500">{strings['language.none']}</p>}
+
+    {rows.map(({ project, impl, overview, hasDocs }) => {
+      const registry = registryUrl(impl);
+      return (
+        <div class="grid md:grid-cols-[5fr_7fr] gap-5 md:gap-8 py-7 border-t border-gray-200 last:border-b">
+          <div>
+            <div class="mb-2"><StatusChip impl={impl} locale={locale} /></div>
+            <h2 class="text-lg font-semibold mb-0.5">
+              <a href={to(projectPath(project))} class="hover:underline">{overview.title}</a>
+            </h2>
+            <p class="font-mono text-xs text-gray-500 mb-2 break-all">{impl.package}</p>
+            <p class="text-sm text-gray-500 max-w-md">{overview.tagline}</p>
+            <p class="text-xs text-gray-400 mt-2">{impl.requires}</p>
+            <div class="flex flex-wrap items-center gap-x-5 gap-y-1 pt-3">
+              {hasDocs ? (
+                <a href={to(implementationPath(project, impl.language))} class={linkClass}>{strings['project.docs']}</a>
+              ) : (
+                <span class="text-sm text-gray-400">{strings['project.noDocs']}</span>
+              )}
+              {impl.repository && (
+                <a href={impl.repository} rel="noopener" target="_blank" class="text-sm text-gray-500 hover:text-gray-900">{strings['project.repository']} ↗</a>
+              )}
+              {registry && (
+                <a href={registry} rel="noopener" target="_blank" class="text-sm text-gray-500 hover:text-gray-900">{strings['project.registry'](language.registry)} ↗</a>
+              )}
+            </div>
+          </div>
+          <div class="grid gap-3 content-start min-w-0">
+            {installSnippets(impl).map((snippet) => (
+              <Snippet tag={snippet.tool} code={snippet.code} lang={snippet.lang} accent />
+            ))}
+            {impl.sample && <Snippet tag={language.name} code={impl.sample} lang={language.highlight} />}
+          </div>
+        </div>
+      );
+    })}
+
+  </div>
+</Layout>

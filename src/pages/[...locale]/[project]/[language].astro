@@ -1,0 +1,137 @@
+---
+import { render } from 'astro:content';
+import Layout from '../../../layout/Layout.astro';
+import StatusChip from '../../../components/StatusChip.astro';
+import { LOCALES, localePath, localeStaticPaths, ui } from '../../../i18n';
+import { docFor, documented, overviewFor, rawPath, translationsOf } from '../../../lib/docs';
+import {
+  implementationOf,
+  implementationPath,
+  languageBySlug,
+  languagePath,
+  projectBySlug,
+  projectPath,
+  registryUrl,
+} from '../../../lib/site';
+
+// An implementation has a page when it has documentation; the registry alone does not make one.
+export async function getStaticPaths() {
+  const pages = [...(await documented())].map((key) => key.split('/'));
+  return localeStaticPaths().flatMap(({ params, props }) =>
+    pages.map(([project, language]) => ({
+      params: { ...params, project, language },
+      props,
+    })),
+  );
+}
+
+const { locale } = Astro.props;
+const strings = ui(locale);
+const to = (path: string) => localePath(locale, path);
+
+const project = projectBySlug(Astro.params.project);
+const language = languageBySlug(Astro.params.language);
+const impl = implementationOf(project, language.slug);
+if (!impl) throw new Error(`${project.slug}/${language.slug} has documentation and no entry in the registry`);
+
+const { entry, fallback } = (await docFor(project.slug, language.slug, locale))!;
+const projectTitle = (await overviewFor(project.slug, locale)).entry.data.title;
+const { Content, headings } = await render(entry);
+const sections = headings.filter((h) => h.depth === 2);
+
+const title = strings['impl.title'](projectTitle, language.name);
+const path = implementationPath(project, language.slug);
+const registry = registryUrl(impl);
+const translations = await translationsOf(project.slug, language.slug);
+const withDocs = await documented();
+const siblings = project.implementations.filter(
+  (other) => other.language !== language.slug && withDocs.has(`${project.slug}/${other.language}`),
+);
+const metaLink = 'hover:text-gray-900';
+---
+
+<Layout title={title} description={entry.data.description} type="article" locale={locale} path={path} fallback={fallback} translations={translations}>
+  <div class="max-w-5xl mx-auto px-6 py-10 lg:grid lg:grid-cols-[minmax(0,1fr)_13rem] lg:gap-12">
+    <div class="min-w-0">
+
+      <!-- Breadcrumb -->
+      <nav class="text-sm text-gray-500 mb-8 flex flex-wrap items-center gap-1.5">
+        <a href={`${to('/')}#libraries`} class="hover:text-gray-900">{strings['nav.projects']}</a>
+        <span>/</span>
+        <a href={to(projectPath(project))} class="hover:text-gray-900">{projectTitle}</a>
+        <span>/</span>
+        <span class="text-gray-700">{language.name}</span>
+      </nav>
+
+      {fallback && (
+        <p class="text-sm text-amber-900 bg-amber-50 border border-amber-200 rounded-md px-4 py-3 mb-8">
+          {strings['fallback.notice'](LOCALES[locale].name)}
+        </p>
+      )}
+
+      <!-- Header -->
+      <header class="mb-10">
+        <p class="text-sm font-mono text-gray-400 mb-2">{impl.package}</p>
+        <h1 class="text-3xl font-bold font-mono tracking-tight leading-tight mb-4">{title}</h1>
+        <div class="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-gray-500">
+          <StatusChip impl={impl} locale={locale} />
+          <span>{impl.requires}</span>
+          {registry && (
+            <a href={registry} rel="noopener" target="_blank" class={metaLink}>{strings['project.registry'](language.registry)} ↗</a>
+          )}
+          {impl.repository && (
+            <a href={impl.repository} rel="noopener" target="_blank" class={metaLink}>{strings['project.repository']} ↗</a>
+          )}
+          <a href={rawPath(entry.id)} class={`${metaLink} font-mono`}>{strings['impl.raw']}</a>
+        </div>
+        {siblings.length > 0 && (
+          <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5 mt-4 text-sm text-gray-500">
+            <span>{strings['impl.also']}</span>
+            {siblings.map((other) => (
+              <a
+                href={to(implementationPath(project, other.language))}
+                class="inline-block font-mono text-xs font-semibold rounded-full px-3 py-1 bg-gray-100 text-teal-800 hover:underline"
+              >{languageBySlug(other.language).name}</a>
+            ))}
+          </div>
+        )}
+      </header>
+
+      {impl.status !== 'released' && (
+        <p class="text-sm text-amber-900 bg-amber-50 border border-amber-200 rounded-md px-4 py-3 mb-8">
+          {strings['impl.unreleased']}
+        </p>
+      )}
+
+      <!-- Content -->
+      <article class="prose prose-gray max-w-none">
+        <Content />
+      </article>
+
+      {entry.data.source && (
+        <p class="text-xs text-gray-400 mt-12 pt-6 border-t border-gray-200">
+          {strings['impl.source'](entry.data.source.ref)}
+        </p>
+      )}
+    </div>
+
+    <!-- On this page -->
+    <aside class="hidden lg:block">
+      <nav class="sticky top-8 text-sm" aria-label={strings['impl.onThisPage']}>
+        <div class="font-mono text-xs font-semibold uppercase tracking-widest text-gray-400 mb-3">{strings['impl.onThisPage']}</div>
+        <ul class="grid gap-2 border-l border-gray-200">
+          {sections.map((heading) => (
+            <li>
+              <a href={`#${heading.slug}`} class="block pl-4 -ml-px border-l border-transparent text-gray-500 hover:text-gray-900 hover:border-gray-400">
+                {heading.text}
+              </a>
+            </li>
+          ))}
+        </ul>
+        <a href={to(languagePath(language))} class="inline-block font-mono text-xs font-semibold text-teal-700 hover:underline mt-6">
+          {strings['language.title'](language.name)} →
+        </a>
+      </nav>
+    </aside>
+  </div>
+</Layout>

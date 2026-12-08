@@ -1,0 +1,27 @@
+---
+/**
+ * Where an implementation stands, as one chip: its version when released, and the word for its
+ * status otherwise. Given an `href` it links there.
+ */
+import type { Implementation } from '../data/registry';
+import { ui } from '../i18n';
+
+interface Props {
+  impl: Implementation;
+  locale: string;
+  href?: string;
+}
+
+const { impl, locale, href } = Astro.props;
+const strings = ui(locale);
+const released = impl.status === 'released';
+const label = released ? impl.version : strings[`status.${impl.status}`];
+const tone = released ? 'bg-teal-100 text-teal-900' : 'bg-gray-100 text-gray-600';
+const base = `inline-block font-mono text-xs font-semibold rounded-full px-3 py-1 whitespace-nowrap ${tone}`;
+---
+
+{href ? (
+  <a href={href} class={`${base} hover:underline`} title={strings[`status.${impl.status}`]}>{label}</a>
+) : (
+  <span class={base}>{label}</span>
+)}

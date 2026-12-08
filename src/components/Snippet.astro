@@ -1,0 +1,23 @@
+---
+/**
+ * A code sample in the bordered card the home page and listings use: a small label, then the
+ * code. `accent` marks the card that is the point of its row.
+ */
+import { Code } from 'astro:components';
+
+interface Props {
+  tag: string;
+  code: string;
+  lang: string;
+  accent?: boolean;
+}
+
+const { tag, code, lang, accent = false } = Astro.props;
+---
+
+<div class={`sample border border-gray-200 rounded-md border-l-3 min-w-0 ${accent ? 'border-l-teal-600' : 'border-l-gray-300'}`}>
+  <div class="font-mono text-[11px] uppercase tracking-widest text-gray-400 px-3.5 pt-2">{tag}</div>
+  <div class="px-3.5 pb-3 pt-1 text-[13px] leading-6 min-w-0">
+    <Code code={code} lang={lang as any} theme="github-light" />
+  </div>
+</div>
