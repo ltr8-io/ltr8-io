@@ -69,6 +69,9 @@ const linkClass = 'font-mono text-sm font-semibold text-teal-700 hover:underline
         {project.license && (
           <span class="ml-2">{strings['project.license']}: <span class="font-mono text-gray-700">{project.license}</span></span>
         )}
+        {project.hub && (
+          <a href={project.hub} rel="noopener" target="_blank" title={strings['project.hubTitle']} class="ml-2 hover:text-gray-900">{strings['project.hub']} ↗</a>
+        )}
       </div>
     </header>
 

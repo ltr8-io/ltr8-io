@@ -25,6 +25,7 @@ export const GET: APIRoute = async ({ site }) => {
       `${overview.data.summary.trim()} Implements ${standards}.`,
       '',
       `- [Overview](${base}${rawPath(overview.id)}): what every implementation does, and where they differ.`,
+      ...(project.hub ? [`- [Project hub](${project.hub}): the project's own repository, for its issues and its conformance suite.`] : []),
     );
     for (const impl of project.implementations) {
       const language = languageBySlug(impl.language);
@@ -32,7 +33,9 @@ export const GET: APIRoute = async ({ site }) => {
       const state =
         impl.status === 'released'
           ? `\`${impl.package}\` ${impl.version} on ${language.registry}`
-          : `\`${impl.package}\`, in development and not yet on ${language.registry}`;
+          : impl.status === 'prerelease'
+            ? `\`${impl.package}\` ${impl.version} on ${language.registry}, a prerelease`
+            : `\`${impl.package}\`, in development and not yet on ${language.registry}`;
       lines.push(
         doc
           ? `- [${language.name}](${base}${rawPath(doc.entry.id)}): ${state}. Requires ${impl.requires}.`

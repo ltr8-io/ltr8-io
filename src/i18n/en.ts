@@ -17,6 +17,7 @@ const en = {
   'nav.languages': 'Languages',
 
   'status.released': 'released',
+  'status.prerelease': 'prerelease',
   'status.development': 'in development',
   'status.planned': 'planned',
   'status.none': 'not started',
@@ -54,7 +55,7 @@ const en = {
     },
     {
       title: 'One behaviour across ports',
-      body: 'A port is written against the original and runs its tests. Where a language forces a difference, the documentation names it.',
+      body: 'The ports of a library are compared with each other, answer for answer. Where a language forces a difference, the documentation names it.',
     },
   ],
 
@@ -74,6 +75,8 @@ const en = {
   'project.package': 'Package',
   'project.requires': 'Requires',
   'project.license': 'Licence',
+  'project.hub': 'Project hub',
+  'project.hubTitle': 'The project’s own repository: its issues, its conformance suite and the account across the ports',
   'project.repository': 'Source',
   'project.registry': (registry: string) => `On ${registry}`,
   'project.install': 'Install',
@@ -83,6 +86,7 @@ const en = {
   'impl.also': 'Also in',
   'impl.raw': 'view raw ↗',
   'impl.onThisPage': 'On this page',
+  'impl.prerelease': 'This version is a prerelease, and may change before its release.',
   'impl.unreleased': 'Not yet released. This documents the library as it stands in development, and may change before its first version.',
   'impl.source': (ref: string) => `From the repository’s README at ${ref}.`,
 

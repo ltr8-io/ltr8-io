@@ -79,9 +79,17 @@ as tson-io keeps revisions. A version starts with a digit, so it cannot collide 
 it belongs in an overview or in the dictionary.
 
 **An implementation's status** is `released` (a version is on the package registry, and `version`
-names it), `development` (code exists, nothing published) or `planned`. The install lines, the
+names it), `prerelease` (only a prerelease is there: `version` names it, the chip is amber, and
+the install line asks for exactly that version), `development` (code exists, nothing published)
+or `planned`. The install lines, the
 registry links and the home page's matrix all derive from it. Leave `repository` out while a
 repository is private: every link to it is then omitted, here and in the synced README.
+
+**A project's `hub`** is its own repository, `ltr8-{project}` with no language suffix, which no
+port owns: its issues, its conformance suite and the account across the ports. The project's page
+and `/llms.txt` link to it. Its README is the authority on what every port does and where the
+ports stand, so an overview here must not contradict it; neither hub names one port as the
+reference, and the site says the ports are compared, never that one follows another.
 
 **An implementation has a page when it has a document.** An entry in the registry alone gives it
 a cell in the matrix and a card on its project's page, and no page of its own.

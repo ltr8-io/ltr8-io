@@ -50,14 +50,19 @@ function validate() {
       }
       if (seen.has(impl.language)) throw new Error(`registry: ${at} is listed twice`);
       seen.add(impl.language);
-      if ((impl.status === 'released') !== Boolean(impl.version)) {
-        throw new Error(`registry: ${at} must have a version exactly when it is released`);
+      if (isPublished(impl) !== Boolean(impl.version)) {
+        throw new Error(`registry: ${at} must have a version exactly when it is released or a prerelease`);
       }
       if (project.stage === 'published' && !impl.requires) {
         throw new Error(`registry: ${at} must say what it requires`);
       }
     }
   }
+}
+
+/** Whether a version of it is on its package registry, a prerelease included. */
+export function isPublished(impl: Implementation): boolean {
+  return impl.status === 'released' || impl.status === 'prerelease';
 }
 
 validate();
@@ -93,12 +98,17 @@ export const projectPath = (project: Project) => `/${project.slug}`;
 export const implementationPath = (project: Project, language: string) => `/${project.slug}/${language}`;
 export const languagePath = (language: Language) => `/${language.slug}`;
 
-/** The registry page of a released implementation. */
+/** The registry page of an implementation that has a version there. */
 export function registryUrl(impl: Implementation): string | undefined {
-  return impl.status === 'released' ? languageBySlug(impl.language).packageUrl(impl.package) : undefined;
+  return isPublished(impl) ? languageBySlug(impl.language).packageUrl(impl.package) : undefined;
 }
 
-/** How to depend on a released implementation; nothing for one that is not. */
+/**
+ * How to depend on an implementation that has a version on its registry; nothing for one that
+ * has none. A prerelease is asked for by its exact version, since an installer passes one over.
+ */
 export function installSnippets(impl: Implementation) {
-  return impl.version ? languageBySlug(impl.language).install(impl.package, impl.version) : [];
+  return impl.version
+    ? languageBySlug(impl.language).install(impl.package, impl.version, impl.status === 'prerelease')
+    : [];
 }

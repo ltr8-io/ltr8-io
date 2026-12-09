@@ -5,8 +5,8 @@ published standards, each with no dependencies, each in more than one programmin
 
 | Library | Implements | Java | TypeScript | Python |
 | --- | --- | --- | --- | --- |
-| [ltr8-iregex](https://github.com/ltr8-io/ltr8-iregex-java) | I-Regexp, [RFC 9485](https://www.rfc-editor.org/rfc/rfc9485) | `io.ltr8:ltr8-iregex` | `@ltr8/iregex` | in development |
-| [ltr8-unicode-identifier](https://github.com/ltr8-io/ltr8-unicode-identifier-java) | [UAX #31](https://www.unicode.org/reports/tr31/), [UAX #15](https://www.unicode.org/reports/tr15/), [UTS #39](https://www.unicode.org/reports/tr39/) | `io.ltr8:ltr8-unicode-identifier` | | |
+| [ltr8-iregex](https://github.com/ltr8-io/ltr8-iregex) | I-Regexp, [RFC 9485](https://www.rfc-editor.org/rfc/rfc9485) | `io.ltr8:ltr8-iregex` | `@ltr8/iregex` | `ltr8-iregex` |
+| [ltr8-unicode-identifier](https://github.com/ltr8-io/ltr8-unicode-identifier) | [UAX #31](https://www.unicode.org/reports/tr31/), [UAX #15](https://www.unicode.org/reports/tr15/), [UTS #39](https://www.unicode.org/reports/tr39/) | `io.ltr8:ltr8-unicode-identifier` | in development | |
 
 The libraries were written for [TSON](https://tson.io) (Typed Schema Object Notation) and are
 published on their own because they know nothing of TSON and are useful without it. TSON's own

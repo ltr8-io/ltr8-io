@@ -147,7 +147,7 @@ const chipClass = 'inline-block font-mono text-xs font-semibold rounded-full px-
         <div class="grid gap-3 content-start min-w-0">
           {project.implementations.filter((impl) => impl.sample).map((impl) => {
             const language = languageBySlug(impl.language);
-            const state = impl.status === 'released' ? impl.version : strings[`status.${impl.status}`];
+            const state = impl.status === 'released' ? impl.version : impl.version ? `${impl.version} · ${strings[`status.${impl.status}`]}` : strings[`status.${impl.status}`];
             return <Snippet tag={`${language.name} · ${state}`} code={impl.sample!} lang={language.highlight} accent={impl.status === 'released'} />;
           })}
         </div>
@@ -186,7 +186,7 @@ const chipClass = 'inline-block font-mono text-xs font-semibold rounded-full px-
               <li class="flex items-baseline justify-between gap-3">
                 <span>{project.title}</span>
                 <span class="font-mono text-xs text-gray-400 whitespace-nowrap">
-                  {impl.status === 'released' ? impl.version : strings[`status.${impl.status}`]}
+                  {impl.version ?? strings[`status.${impl.status}`]}
                 </span>
               </li>
             ))}

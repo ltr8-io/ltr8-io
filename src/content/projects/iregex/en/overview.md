@@ -6,8 +6,9 @@ summary: >-
   parses a pattern against the RFC's grammar, refuses everything outside it, and tests whether a
   whole string matches, in time linear in the input and with no backtracking.
 description: >-
-  ltr8-iregex implements I-Regexp (RFC 9485) in Java and TypeScript: a pattern is checked against
-  the RFC's grammar and matched against whole strings in linear time, with no dependencies.
+  ltr8-iregex implements I-Regexp (RFC 9485) in Java, TypeScript and Python: a pattern is checked
+  against the RFC's grammar and matched against whole strings in linear time, with no
+  dependencies.
 ---
 
 ## What I-Regexp is
@@ -25,8 +26,8 @@ match some shared constructs differently.
 
 ## What every implementation does
 
-Each implementation is held to the same contract, and each port runs the tests of the one it was
-written against.
+Each implementation keeps the same contract: it refuses the patterns the others refuse, and
+matches the strings they match.
 
 - **The grammar is RFC 9485's, and everything outside it is refused.** The escapes `\d`, `\w` and
   `\s`, back-references, `(?:` and lookaround, non-greedy quantifiers, character-class subtraction,
@@ -52,13 +53,13 @@ written against.
 
 The contract is the same; its spelling follows the language.
 
-| | Java | TypeScript |
-| --- | --- | --- |
-| Parse a pattern | `IRegex.parse(pattern)` | `parseIRegex(pattern)` |
-| Test a whole string | `IRegex.matches(input)` | `IRegex.matches(input)` |
-| A refusal | `IRegexSyntaxException` | `IRegexSyntaxError` |
-| A source of categories answers | a `Character.getType` constant | a two-letter alias, such as `'Lu'` |
-| Unicode data, by default | the running JDK's | the host engine's |
+| | Java | TypeScript | Python |
+| --- | --- | --- | --- |
+| Parse a pattern | `IRegex.parse(pattern)` | `parseIRegex(pattern)` | `parse_iregex(pattern)` |
+| Test a whole string | `IRegex.matches(input)` | `IRegex.matches(input)` | `IRegex.matches(text)` |
+| A refusal | `IRegexSyntaxException` | `IRegexSyntaxError` | `IRegexSyntaxError`, a `ValueError` |
+| A source of categories answers | a `Character.getType` constant | a two-letter alias, such as `'Lu'` | a two-letter alias, such as `'Lu'` |
+| Unicode data, by default | the running JDK's | the host engine's | the running Python's `unicodedata` |
 
 Each implementation's documentation gives its own figures for time and allocation.
 

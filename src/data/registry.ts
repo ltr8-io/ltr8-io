@@ -11,10 +11,12 @@
 
 /**
  * - `released`: a version is on the language's package registry. `version` names the latest.
+ * - `prerelease`: only a prerelease is on the registry. `version` names it, as its ecosystem
+ *   spells one, and the install lines ask for exactly that version.
  * - `development`: the code exists and nothing is published.
  * - `planned`: named, not started.
  */
-export type Status = 'released' | 'development' | 'planned';
+export type Status = 'released' | 'prerelease' | 'development' | 'planned';
 
 export interface InstallSnippet {
   /** The tool the snippet is for, as its own name: "Gradle", "npm". */
@@ -34,8 +36,8 @@ export interface Language {
   highlight: string;
   /** A package's page on the registry. */
   packageUrl: (pkg: string) => string;
-  /** How to depend on a version of a package. */
-  install: (pkg: string, version: string) => InstallSnippet[];
+  /** How to depend on a version of a package; `exact` when only that version will do. */
+  install: (pkg: string, version: string, exact: boolean) => InstallSnippet[];
 }
 
 export interface Standard {
@@ -50,7 +52,7 @@ export interface Implementation {
   /** A `Language` slug. */
   language: string;
   status: Status;
-  /** The latest version on the registry. Required when `released`, absent otherwise. */
+  /** The latest version on the registry: there when `released` or `prerelease`, and only then. */
   version?: string;
   /** The day that version was published, `YYYY-MM-DD`. */
   released?: string;
@@ -80,6 +82,11 @@ export interface Project {
   stage: 'published' | 'upcoming';
   /** Where an upcoming project lives meanwhile. */
   home?: string;
+  /**
+   * The project's own repository, which no port owns: its issues, its conformance suite and
+   * the account across the ports.
+   */
+  hub?: string;
   /** SPDX identifier. */
   license?: string;
   standards: Standard[];
@@ -118,7 +125,7 @@ export const LANGUAGES: Language[] = [
     registry: 'npm',
     highlight: 'ts',
     packageUrl: (pkg) => `https://www.npmjs.com/package/${pkg}`,
-    install: (pkg) => [{ tool: 'npm', lang: 'sh', code: `npm install ${pkg}` }],
+    install: (pkg, version, exact) => [{ tool: 'npm', lang: 'sh', code: `npm install ${pkg}${exact ? `@${version}` : ''}` }],
   },
   {
     slug: 'python',
@@ -126,7 +133,7 @@ export const LANGUAGES: Language[] = [
     registry: 'PyPI',
     highlight: 'python',
     packageUrl: (pkg) => `https://pypi.org/project/${pkg}/`,
-    install: (pkg) => [{ tool: 'pip', lang: 'sh', code: `pip install ${pkg}` }],
+    install: (pkg, version, exact) => [{ tool: 'pip', lang: 'sh', code: `pip install ${pkg}${exact ? `==${version}` : ''}` }],
   },
 ];
 
@@ -136,6 +143,7 @@ export const PROJECTS: Project[] = [
     name: 'ltr8-iregex',
     title: 'I-Regexp',
     stage: 'published',
+    hub: 'https://github.com/ltr8-io/ltr8-iregex',
     license: 'Apache-2.0',
     standards: [
       {
@@ -176,10 +184,19 @@ sku.matches('ref ABC-1234'); // false`,
       },
       {
         language: 'python',
-        status: 'development',
+        status: 'released',
+        version: '1.0.0',
+        released: '2026-12-09',
         package: 'ltr8-iregex',
         module: 'ltr8.iregex',
         requires: 'Python 3.11+',
+        repository: 'https://github.com/ltr8-io/ltr8-iregex-python',
+        sample: `from ltr8.iregex import parse_iregex
+
+sku = parse_iregex("[A-Z]{3}-[0-9]{4}")
+sku.matches("ABC-1234")  # True
+sku.matches("ABC-1234 ")  # False: the whole string must match
+sku.matches("ref ABC-1234")  # False`,
       },
     ],
   },
@@ -188,6 +205,7 @@ sku.matches('ref ABC-1234'); // false`,
     name: 'ltr8-unicode-identifier',
     title: 'Unicode Identifiers',
     stage: 'published',
+    hub: 'https://github.com/ltr8-io/ltr8-unicode-identifier',
     license: 'Apache-2.0',
     standards: [
       {
@@ -220,6 +238,13 @@ sku.matches('ref ABC-1234'); // false`,
 unicode.confusable("admin", "\\u0430dmin");  // true: Cyrillic a
 unicode.firstCollision(List.of("order", "payment", "payrnent"));
 // Optional[Collision[first=payment, second=payrnent]]`,
+      },
+      {
+        language: 'typescript',
+        status: 'development',
+        package: '@ltr8/unicode-identifier',
+        requires: 'Node 24+ · browsers',
+        repository: 'https://github.com/ltr8-io/ltr8-unicode-identifier-typescript',
       },
     ],
   },

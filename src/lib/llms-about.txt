@@ -3,8 +3,8 @@
 ltr8.io is the home of the ltr8 libraries, published by Litterat Pty Ltd: small implementations
 of published standards, each with no dependencies. A library implements a named standard, says
 which parts it covers, and refuses input outside it with a reason and a position rather than
-reinterpreting it. Each library is implemented in more than one programming language, and a port
-is held to the behaviour of the implementation it was written against.
+reinterpreting it. Each library is implemented in more than one programming language, and its
+ports are compared with each other, answer for answer.
 
 The libraries were written for TSON (Typed Schema Object Notation, https://tson.io) and are
 published on their own because they know nothing of TSON and are useful without it.

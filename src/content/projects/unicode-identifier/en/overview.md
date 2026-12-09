@@ -43,10 +43,10 @@ string be trusted as a name?
 ## Unicode versions
 
 Most properties are read from the runtime. The data that changes for characters that already
-exist, which is UTS #39's two data files and the script extensions, is carried for each Unicode
-version from 15.0 to 18.0, so a caller can judge by the runtime's version or force another. The
-implementation's documentation says exactly what a forced version changes and what it leaves to
-the runtime.
+exist, which is UTS #39's two data files and the script extensions, is carried for a range of
+Unicode versions, 15.0 to 18.0 in the Java implementation, so a caller can judge by the runtime's
+version or force another. The implementation's documentation says exactly what a forced version
+changes and what it leaves to the runtime.
 
 ## Origin
 
