@@ -3,13 +3,12 @@ import Layout from '../../layout/Layout.astro';
 import Snippet from '../../components/Snippet.astro';
 import StatusChip from '../../components/StatusChip.astro';
 import { LANGUAGES } from '../../data/registry';
-import { localePath, localeStaticPaths, ui } from '../../i18n';
+import { LOCALES, localePath, localeStaticPaths, ui } from '../../i18n';
 import { documented, overviewFor } from '../../lib/docs';
 import {
   implementationOf,
   implementationPath,
   implementationsIn,
-  installSnippets,
   languageBySlug,
   languagePath,
   projectPath,
@@ -31,14 +30,60 @@ const projects = await Promise.all(
   })),
 );
 
-// What can be installed today: one line per released implementation.
-const installable = publishedProjects.flatMap((project) =>
-  project.implementations
-    .filter((impl) => impl.status === 'released')
-    .map((impl) => ({ project, impl, language: languageBySlug(impl.language), snippet: installSnippets(impl)[0] })),
-);
+// Where the ports stand, counted across every library: the hero's short account, which keeps
+// its size however many are released.
+const ports = publishedProjects.flatMap((project) => project.implementations);
+const tally = (['released', 'prerelease', 'development', 'planned'] as const)
+  .map((status) => ({ status, count: ports.filter((impl) => impl.status === status).length }))
+  .filter(({ count }) => count > 0);
+const barTone: Record<string, string> = {
+  released: 'bg-teal-300',
+  prerelease: 'bg-amber-300',
+  development: 'bg-teal-500',
+  planned: 'bg-teal-50/25',
+};
 
-const chipClass = 'inline-block font-mono text-xs font-semibold rounded-full px-3 py-1 bg-gray-100 text-teal-800 hover:underline';
+// The latest releases: every implementation released on the newest date any was, a line for
+// each project and version.
+const releases = publishedProjects.flatMap((project) =>
+  project.implementations
+    .filter((impl) => impl.status === 'released' && impl.released)
+    .map((impl) => ({ project, impl })),
+);
+const newestDate = releases.map((r) => r.impl.released!).sort().at(-1);
+const listFormat = new Intl.ListFormat(LOCALES[locale].intl, { type: 'conjunction' });
+const latest = newestDate && {
+  date: new Intl.DateTimeFormat(LOCALES[locale].intl, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
+    .format(new Date(`${newestDate}T00:00:00Z`)),
+  lines: [...new Set(releases.filter((r) => r.impl.released === newestDate).map((r) => `${r.project.slug}@${r.impl.version}`))]
+    .map((key) => {
+      const same = releases.filter((r) => r.impl.released === newestDate && `${r.project.slug}@${r.impl.version}` === key);
+      return {
+        project: same[0].project,
+        version: same[0].impl.version,
+        languages: listFormat.format(same.map((r) => languageBySlug(r.impl.language).name)),
+      };
+    }),
+};
+
+// A matrix row names its standards briefly: the first two, and how many more.
+const citeShort = (standards: { id: string }[]) =>
+  standards.length > 3
+    ? `${standards.slice(0, 2).map((s) => s.id).join(' · ')} · +${standards.length - 2}`
+    : standards.map((s) => s.id).join(' · ');
+
+// Every standard a library implements, counted once however many libraries cite it.
+const standardCount = new Set(publishedProjects.flatMap((project) => project.standards.map((s) => s.id))).size;
+
+// A first look at each project: its released implementations' samples, or failing those, the
+// first sample it has, so a project with nothing released still shows what it reads.
+function samplesOf(project: (typeof publishedProjects)[number]) {
+  const withSample = project.implementations.filter((impl) => impl.sample);
+  const released = withSample.filter((impl) => impl.status === 'released');
+  return released.length > 0 ? released : withSample.slice(0, 1);
+}
+
+const chipClass = 'inline-block font-mono text-xs font-semibold rounded-full px-2.5 py-0.5 bg-gray-100 text-teal-800 hover:underline whitespace-nowrap';
 ---
 
 <Layout title={strings['home.title']} description={strings['site.description']} home locale={locale} path="/">
@@ -53,17 +98,48 @@ const chipClass = 'inline-block font-mono text-xs font-semibold rounded-full px-
         <p class="text-gray-500" set:html={strings['home.hero.body']} />
       </div>
       <div class="self-center min-w-0 bg-teal-900 text-teal-50 rounded-xl px-5 py-4">
-        <h2 class="text-xs font-semibold uppercase tracking-widest text-teal-300/80 mb-3">{strings['home.install.heading']}</h2>
-        <div class="grid gap-3">
-          {installable.map(({ project, impl, language, snippet }) => (
-            <div class="min-w-0">
-              <a href={to(implementationPath(project, impl.language))} class="font-mono text-xs text-teal-200 hover:underline">
-                {project.title} · {language.name} · {impl.version}
+        <h2 class="text-xs font-semibold uppercase tracking-widest text-teal-300/80 mb-3">{strings['home.glance.heading']}</h2>
+        <ul class="grid grid-cols-3 gap-3">
+          {[
+            [publishedProjects.length, strings['home.glance.libraries'], '#libraries'],
+            [LANGUAGES.length, strings['home.glance.languages'], '#languages'],
+            [standardCount, strings['home.glance.standards'], '#standards'],
+          ].map(([count, label, href]) => (
+            <li>
+              <a href={href as string} class="block group">
+                <span class="block font-mono text-2xl font-bold leading-none text-teal-50">{count}</span>
+                <span class="block text-xs text-teal-200 mt-1 group-hover:underline">{label}</span>
               </a>
-              <pre class="bg-gray-950 border border-teal-700/60 rounded-md px-3 py-2 mt-1 text-[13px] leading-6 overflow-x-auto"><code>{snippet.code}</code></pre>
-            </div>
+            </li>
           ))}
+        </ul>
+        <div class="mt-4">
+          <div class="text-xs text-teal-200 mb-1.5">{strings['home.glance.ports'](ports.length)}</div>
+          <div class="flex h-2 rounded-full overflow-hidden gap-px bg-teal-950" aria-hidden="true">
+            {tally.map(({ status, count }) => <div class={barTone[status]} style={`flex-grow: ${count}`} />)}
+          </div>
+          <ul class="flex flex-wrap gap-x-4 gap-y-1 mt-2 text-xs text-teal-100">
+            {tally.map(({ status, count }) => (
+              <li class="flex items-center gap-1.5">
+                <span class={`inline-block size-2 rounded-full ${barTone[status]}`} aria-hidden="true" />
+                <span class="font-mono font-semibold">{count}</span> {strings[`status.${status}`]}
+              </li>
+            ))}
+          </ul>
         </div>
+        {latest && (
+          <div class="mt-4 pt-3 border-t border-teal-700/60 text-xs text-teal-200">
+            <div class="mb-1">{strings['home.glance.latest'](latest.date)}</div>
+            <ul class="grid gap-0.5">
+              {latest.lines.map((line) => (
+                <li>
+                  <a href={to(projectPath(line.project))} class="font-mono text-teal-50 hover:underline">{line.project.name} {line.version}</a>
+                  <span class="text-teal-300/80"> · {line.languages}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
       </div>
     </div>
   </div>
@@ -79,7 +155,7 @@ const chipClass = 'inline-block font-mono text-xs font-semibold rounded-full px-
           <tr class="border-b border-gray-200 bg-gray-50 text-left">
             <th scope="col" class="px-4 py-3 font-mono text-xs font-semibold uppercase tracking-widest text-gray-500">{strings['home.matrix.library']}</th>
             {LANGUAGES.map((language) => (
-              <th scope="col" class="px-4 py-3 font-semibold whitespace-nowrap">
+              <th scope="col" class="px-2.5 py-3 font-semibold whitespace-nowrap">
                 <a href={to(languagePath(language))} class="hover:underline">{language.name}</a>
                 <div class="font-mono text-[11px] font-normal text-gray-400">{language.registry}</div>
               </th>
@@ -89,10 +165,10 @@ const chipClass = 'inline-block font-mono text-xs font-semibold rounded-full px-
         <tbody>
           {publishedProjects.map((project) => (
             <tr class="border-b border-gray-200 last:border-b-0 align-top">
-              <th scope="row" class="px-4 py-4 text-left font-normal min-w-56">
+              <th scope="row" class="px-4 py-4 text-left font-normal min-w-48">
                 <a href={to(projectPath(project))} class="font-semibold hover:underline">{project.title}</a>
                 <div class="font-mono text-xs text-gray-500 mt-0.5">{project.name}</div>
-                <div class="text-xs text-gray-400 mt-1">{project.standards.map((s) => s.id).join(' · ')}</div>
+                <div class="text-xs text-gray-400 mt-1">{citeShort(project.standards)}</div>
               </th>
               {LANGUAGES.map((language) => {
                 const impl = implementationOf(project, language.slug);
@@ -100,7 +176,7 @@ const chipClass = 'inline-block font-mono text-xs font-semibold rounded-full px-
                   ? to(implementationPath(project, language.slug))
                   : undefined;
                 return (
-                  <td class="px-4 py-4">
+                  <td class="px-2.5 py-4">
                     {impl ? <StatusChip impl={impl} locale={locale} href={href} /> : <span class="text-gray-300" aria-label={strings['status.none']}>—</span>}
                   </td>
                 );
@@ -116,7 +192,7 @@ const chipClass = 'inline-block font-mono text-xs font-semibold rounded-full px-
               {LANGUAGES.map((language) => {
                 const impl = implementationOf(project, language.slug);
                 return (
-                  <td class="px-4 py-4">
+                  <td class="px-2.5 py-4">
                     {impl ? <StatusChip impl={impl} locale={locale} /> : <span class="text-gray-300" aria-label={strings['status.none']}>—</span>}
                   </td>
                 );
@@ -128,24 +204,31 @@ const chipClass = 'inline-block font-mono text-xs font-semibold rounded-full px-
     </div>
   </div>
 
-  <!-- ═══ Each project: what it is, and a first look in each language ═══ -->
-  <div class="max-w-5xl mx-auto px-6 pt-8">
+  <!-- ═══ Every standard, by the library that implements it ═══ -->
+  <div id="standards" class="max-w-5xl mx-auto px-6 pt-16 scroll-mt-6">
+    <div class="font-mono text-xs font-semibold uppercase tracking-widest text-teal-800 mb-2">{strings['home.standards.eyebrow']}</div>
+    <h2 class="text-2xl md:text-3xl font-bold font-mono tracking-tight mb-3">{strings['home.standards.heading']}</h2>
+    <p class="text-gray-500 max-w-3xl mb-4">{strings['home.standards.body'](publishedProjects.length, standardCount)}</p>
     {projects.map(({ project, overview }) => (
-      <div class="grid md:grid-cols-[5fr_7fr] gap-5 md:gap-8 py-7 border-t border-gray-200 first:border-t-0 last:border-b">
+      <div class="grid md:grid-cols-[5fr_7fr] gap-5 md:gap-8 py-7 border-t border-gray-200 last:border-b">
         <div>
-          <div class="flex flex-wrap gap-1.5 mb-2">
-            {project.standards.map((standard) => (
-              <a href={standard.url} rel="noopener" target="_blank" title={standard.title} class={chipClass}>{standard.id}</a>
-            ))}
-          </div>
-          <h3 class="text-lg font-semibold mb-1.5">
+          <h3 class="text-lg font-semibold mb-0.5">
             <a href={to(projectPath(project))} class="hover:underline">{overview.title}</a>
           </h3>
+          <p class="font-mono text-xs text-gray-500 mb-2">{project.name}</p>
           <p class="text-sm text-gray-500 max-w-md">{overview.summary}</p>
           <a href={to(projectPath(project))} class="inline-block font-mono text-sm font-semibold text-teal-700 hover:underline pt-3">{strings['home.projects.more']}</a>
         </div>
         <div class="grid gap-3 content-start min-w-0">
-          {project.implementations.filter((impl) => impl.sample).map((impl) => {
+          <ul class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 items-baseline text-sm">
+            {project.standards.map((standard) => (
+              <li class="contents">
+                <span><a href={standard.url} rel="noopener" target="_blank" class={chipClass}>{standard.id}</a></span>
+                <span class="text-gray-600">{standard.title}</span>
+              </li>
+            ))}
+          </ul>
+          {samplesOf(project).map((impl) => {
             const language = languageBySlug(impl.language);
             const state = impl.status === 'released' ? impl.version : impl.version ? `${impl.version} · ${strings[`status.${impl.status}`]}` : strings[`status.${impl.status}`];
             return <Snippet tag={`${language.name} · ${state}`} code={impl.sample!} lang={language.highlight} accent={impl.status === 'released'} />;
@@ -156,7 +239,7 @@ const chipClass = 'inline-block font-mono text-xs font-semibold rounded-full px-
   </div>
 
   <!-- ═══ What each library holds to ═══ -->
-  <div class="max-w-5xl mx-auto px-6 pt-8">
+  <div class="max-w-5xl mx-auto px-6 pt-12">
     <div class="bg-gray-900 text-gray-200 rounded-xl px-8 py-10 md:px-10">
       <h2 class="text-sm font-semibold uppercase tracking-widest text-gray-400 mb-3">{strings['home.principles.eyebrow']}</h2>
       <p class="font-mono font-semibold text-xl md:text-2xl leading-snug max-w-2xl" set:html={strings['home.principles.heading']} />

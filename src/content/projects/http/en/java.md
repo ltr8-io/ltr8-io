@@ -1,0 +1,333 @@
+---
+title: "ltr8-http"
+description: "ltr8-http is a Java library that reads the values an HTTP field carries, each to the RFC that defines it. The first is the media type of RFC 6838, with the parameters of RFC 9110 and the structured syntax suffix of RFC 6839: a top-level type and a subtype, as in text/html, and parameters, as in charset=utf-8."
+source:
+  repository: ltr8-http-java
+  ref: "be69110"
+  path: README.md
+---
+
+ltr8-http is a Java library that reads the values an HTTP field carries, each to the RFC that defines it. The first is
+the media type of [RFC 6838](https://www.rfc-editor.org/rfc/rfc6838), with the parameters of
+[RFC 9110](https://www.rfc-editor.org/rfc/rfc9110) and the structured syntax suffix of
+[RFC 6839](https://www.rfc-editor.org/rfc/rfc6839): a top-level type and a subtype, as in `text/html`, and parameters,
+as in `charset=utf-8`.
+
+It is the Java port of the ltr8-http project, one library in several languages, whose hub is
+[ltr8-io/ltr8-http](https://github.com/ltr8-io/ltr8-http). The documentation of the ltr8 libraries is published at
+https://ltr8.io.
+
+It holds one value: `MediaType`, an RFC 6838 media type with its RFC 9110 parameters, such as
+`text/html;charset=utf-8`. Nothing is released yet.
+
+## Requirements
+
+- Java 21 or later: the jar is compiled with `--release 21`.
+- No dependencies.
+
+The coordinates are `io.ltr8:ltr8-http`, and the module is `io.ltr8.http`, exporting the package `io.ltr8.http`.
+
+## What it reads, and what it refuses
+
+The type and subtype are RFC 6838 §4.2's `restricted-name`: 1 to 127 characters, counted in code points, the first a
+letter or digit. Parameters are RFC 9110 §8.3.1's: `;` with optional whitespace around it, a token name, `=`, and a
+token or quoted-string value. The value is the type, the subtype and a map of parameters, so every spelling of one is one
+value: names compare without ASCII case, a quoted value equals its token form, parameter order carries no meaning,
+and `charset`'s value folds (RFC 9110 §8.3.2). `suffix()` is RFC 6839's structured suffix.
+
+Refused with a `MediaTypeSyntaxException`: anything beyond US-ASCII, a repeated parameter, a parameter with no
+value, and a media range (`text/*`), which is `Accept`'s pattern over media types and not one. Its `reason()` is a
+code saying what is wrong, its `index()` where in the text, and both are the contract; `detail()` is a sentence for a
+person, whose words may change. `MediaType.isRestrictedName` judges a type, subtype or suffix on its own.
+
+A text of more than 1,024 UTF-8 bytes is refused for its length, unless the caller sets another limit:
+[below](#the-limit-on-a-texts-length).
+
+A configured parser also refuses a media type its options do not admit: one with parameters, a top-level type not
+listed, or a subtype that neither is nor ends `+` and a structured suffix listed. That refusal is a
+`MediaTypeConstraintException`, a different type, whose `constraint()` names the option and `mediaType()` is an
+`Optional` of the value refused, empty where the text was refused for its length and not read.
+
+## The limit on a text's length
+
+Every read holds its text to a maximum length:
+
+| What is read | Default `maxLength` | At most | What is counted |
+|---|---|---|---|
+| a media type, by every read of `MediaType`, `MediaTypeParser`, `MediaTypeReader` and `HeldMediaTypes` | 1,024 | 8,192 | UTF-8 bytes of the text |
+
+The limit is this library's: the RFCs give a media type none, but for the 127 characters of a type and of a subtype,
+which stand beside it. It is of the whole text as it is written, parameters, quotes and spaces included, or of the range
+where one is read. Every media type is ASCII, a byte a character. A character beyond ASCII, of which no media type has
+any, counts its two to four bytes, and a lone surrogate, which UTF-8 does not encode, three.
+
+A text past its limit is refused for that, whatever else is wrong with it. One of more characters than the limit is
+refused with none read, and no other has more to read than the limit, so the cost does not grow with the text. The refusal
+is a `MediaTypeConstraintException` and no `MediaTypeSyntaxException`. Its `constraint()` is `MAX_LENGTH`, or `MIN_LENGTH`
+where a caller has set a `minLength`, and its message states the limit, as `is longer than maxLength, 1024 UTF-8 bytes`.
+
+**To tell a text too long from one that is no media type** where `tryParse` is empty or `isValid` false, `parse` the text
+and catch the one exception or the other, or give a read a `MediaTypeRefusal` ([below](#the-callers-functions)): it is
+called at `length` for the one and at `syntax` for the other, and nothing is thrown.
+
+**To raise it**, a caller makes a parser:
+
+```java
+MediaTypeParser longer = MediaType.parser().maxLength(4_096).build();
+MediaType signed = longer.parse("multipart/signed;micalg=\"" + "a".repeat(2_000) + "\"");   // MediaType.parse refuses it
+```
+
+The options are `maxLength`, from 1 to the greatest limit of the table, and `minLength`, which is 0 unless it is set. Any
+other `maxLength`, a negative `minLength`, or one greater than `maxLength` is refused by `build()` with an
+`IllegalArgumentException`. There is no way to say no limit: a text longer than 8,192 bytes takes a parser of the caller's
+own. **A value is written whatever its length**, so `toString()` may give a text longer than a read takes, and no
+`MediaType` a caller holds is refused by `violation` for a length.
+
+## Use
+
+```java
+MediaType type = MediaType.parse("Text/HTML; Charset=\"UTF-8\"");       // MediaTypeSyntaxException if not
+type.type();                                                             // "text"
+type.parameters();                                                       // {charset=utf-8}
+type.toString();                                                         // "text/html;charset=utf-8"
+MediaType.parse("application/ld+json").suffix();                         // Optional[json]
+Optional<MediaType> maybe = MediaType.tryParse(text);                    // empty if not
+boolean isOne = MediaType.isValid(text);
+```
+
+A configured parser reads as `MediaType.parse` does and judges what it read against its options:
+
+```java
+MediaTypeParser json = MediaType.parser().allowParameters(false).types("application").suffixes("json").build();
+json.parse("application/ld+json");                                       // a MediaType
+json.tryParse("application/xml");                                        // Optional.empty(): no json suffix
+json.parse("text/html");                                                 // MediaTypeConstraintException: TYPES
+json.violation(MediaType.parse("application/json;q=1"));                 // Optional[ALLOW_PARAMETERS]
+MediaType.parser().maxLength(8_192).build();                             // a text longer than the default 1,024 bytes
+```
+
+`MediaTypeParser.ANY` is the parser with no option set. A list is the set it holds: an unset `types` or `suffixes`
+admits every media type, and an empty one admits none, so `build()` refuses it. A parser is immutable and safe to
+share between threads.
+
+## The caller's functions
+
+The library scans and judges; the caller can decide what is built. A parser's `parse(text, value, refusal)` takes a
+`MediaTypeValue<T>`, which makes the result from the text and the ranges of its components (the type is
+`[from, slash)`, the subtype `[slash + 1, subtypeEnd)`, the parameters `[subtypeEnd, to)`), and a
+`MediaTypeRefusal<T>`, which answers text that is not a media type (with the reason and the index
+`MediaTypeSyntaxException` would carry), text of a length the options refuse (with the constraint and the limit), or a
+media type they refuse (with the constraint and the same ranges). Each
+receives the text and the range given, so a function that captures nothing serves every call. A refusal returns the
+result or throws; what it returns is not judged again. The text and the options are judged in place before the value
+function is called, so a refused media type is never built. `parse(text)` is this form with `MediaType::of` and
+`MediaTypeRefusal.throwing()`; `tryParse`, `isValid` and `violation` take no function and state what the options
+admit.
+
+`MediaTypeRefusal` is functional on `syntax`: `length` and `constraint` throw the `MediaTypeConstraintException` `parse`
+throws unless overridden, so a refusal may be one lambda. Every parser has a limit on a text's length, so a caller that
+must not be thrown at overrides `length` as well, whatever its options. `MediaTypeSyntaxException.detail`
+words a refusal from the arguments `syntax` receives, for a caller that leads with its own subject and builds no
+exception of the library's. `MediaType.of` judges the components again as it builds, so no arguments a parse would
+not give make a media type.
+
+```java
+// The caller's own exception: one exception per refusal, not two.
+MediaType type = json.parse(text, MediaType::of, (t, from, to, reason, index) -> {
+    throw new BadRequest("not a media type: it " + MediaTypeSyntaxException.detail(t, from, to, reason, index));
+});
+
+// Bound once: an immutable reader, safe to share where its functions are.
+MediaTypeReader<MediaType> reader = json.reader(MediaType::of, MediaTypeRefusal.throwing());
+MediaType read = reader.read(buffer, from, to);
+```
+
+## Held media types
+
+A library reading the same few media types over and over need not build each one again. `HeldMediaTypes` is a
+`MediaTypeValue<MediaType>` that holds a fixed set of media types: where the media type a text spells is equal to one
+it holds, it returns that instance, compared in place and allocating nothing, and otherwise it builds the value as
+`parse` does.
+
+```java
+MediaType type = HeldMediaTypes.COMMON.parse("Application/JSON");       // the instance held, nothing allocated
+HeldMediaTypes.COMMON.parse(buffer, from, to);                           // the same, over a range
+HeldMediaTypes.COMMON.parse("application/hal+json");                     // held by none: what parse returns
+
+// Through a configured parser, per call or bound once, it is a value function like any other.
+MediaTypeReader<MediaType> reader = json.reader(HeldMediaTypes.COMMON, MediaTypeRefusal.throwing());
+
+// The caller's own set, built once.
+HeldMediaTypes mine = HeldMediaTypes.holding(MediaType.parse("application/vnd.example+json"),
+        MediaType.parse("text/plain;format=flowed;charset=utf-8"));
+```
+
+**What matches.** A text matches a held media type exactly where `equals` would say so of the value `parse` builds
+from it: the type, subtype and parameter names without case, the parameters as a map whatever their order, spacing
+and empty separators, a quoted value as its token, and `charset`'s value without case. So
+`text/plain; Charset="UTF-8"` returns the held `text/plain;charset=utf-8`, and `text/plain;format=flowed` does not.
+A text with parameters can match, because `charset=utf-8` is the parameter HTTP's `Content-Type` most often carries,
+and building a media type for `text/html; charset=utf-8` on every response is the cost this exists to remove. The
+instance returned is equal to what `parse` returns, with the same `toString()`, components and hash, in every
+respect but identity, since a media type holds no trace of how it was spelled.
+
+**What is held.** `HeldMediaTypes.COMMON` holds the media types HTTP APIs and web servers exchange most, each
+registered with [IANA](https://www.iana.org/assignments/media-types/) but for `text/event-stream`, which the HTML
+standard defines and the registry does not list, and the `charset=utf-8` form of the three that servers commonly
+send with it:
+
+`application/atom+xml`, `application/cbor`, `application/x-www-form-urlencoded`, `application/gzip`,
+`application/json`, `application/json;charset=utf-8`, `application/ld+json`, `application/octet-stream`,
+`application/pdf`, `application/problem+json`, `application/problem+xml`, `application/protobuf`,
+`application/xhtml+xml`, `application/xml`, `application/yaml`, `application/zip`, `font/woff2`, `image/avif`,
+`image/gif`, `image/jpeg`, `image/png`, `image/svg+xml`, `image/webp`, `multipart/form-data`, `multipart/mixed`,
+`multipart/related`, `text/css`, `text/csv`, `text/event-stream`, `text/html`, `text/html;charset=utf-8`,
+`text/javascript`, `text/markdown`, `text/plain`, `text/plain;charset=utf-8`, `text/xml`.
+
+A media type in wide use that IANA does not register, `application/x-ndjson` or `application/rss+xml`, is not
+held; `holding` takes it.
+
+A body's `multipart/form-data` carries its own `boundary`, so it matches nothing held and is built; the bare one held
+is the value a caller names. `holding` takes the caller's own set, of any media types with up to 64 parameters; of
+two equal, the first is held, and `mediaTypes()` lists them in the order given.
+
+`HeldMediaTypes.parse` reads a held text without the parser's judgement: a match is a media type by construction,
+its type and subtype equal to names held and its parameters read by RFC 9110's grammar, and a text that matches
+none goes to the parser. Given to a parser as a value function, it is called after the judgement, as any value
+function is, so a configured parser's options are judged first.
+
+## What a parse allocates
+
+Bytes allocated per call, for the input named. **Beyond the value** is what a successful call allocates and drops:
+its bytes less the bytes of building the same value directly, over fresh copies of the same strings and with the
+empty map and the name `charset` that every value shares. A `tryParse`'s `Optional` (16 bytes) is counted beyond the
+value. For a form that returns a `boolean`, the figure is everything it allocates. A thrown refusal is the exception,
+its message and its stack trace, most of it the stack trace, which grows with the caller's stack: these were measured
+with the parse called from a frame 93 deep.
+
+| Entry point | Returns | Beyond the value, on success | Refusal, throwing | Refusal, not throwing |
+|---|---|---|---|---|
+| `MediaType.parse` of `text/html;charset=utf-8` | `MediaType` (288) | 0 | 3,056, `text/html;charset` | |
+| `MediaType.parse` of `application/json` | `MediaType` (128) | 0 | | |
+| `MediaType.parse` of `text/html;charset="utf-8"` | `MediaType` (288) | 0 | | |
+| `MediaType.parse` of `Text/HTML; Charset="UTF-8"` | `MediaType` (288) | 144: `Text`, `HTML` and `UTF-8` as read, each copied before it is folded | | |
+| `MediaType.parse` of a `StringBuilder` holding `text/html;charset=utf-8` | `MediaType` (288) | 0 | | |
+| `MediaType.tryParse` | `Optional<MediaType>` | 16: the `Optional` | | 0 |
+| `MediaType.isValid` | `boolean` | 0 | | 0 |
+| `MediaType.isValid` of `text/plain;a=1;b=2` | `boolean` | 304: the names read, held to find a repeat | | 320, `text/plain;a=1;A=2` |
+| `MediaTypeParser.ANY.parse` | `MediaType` (288) | 0 | 3,056 | |
+| `MediaTypeParser.ANY.tryParse` | `Optional<MediaType>` | 16 | | 0 |
+| `MediaTypeParser.ANY.isValid` | `boolean` | 0 | | 0 |
+| no parameters, `types("application")`, `suffixes("json")`: `.parse` of `application/ld+json` | `MediaType` (128) | 0 | 3,056, `text/html;charset`; 3,544, `application/xml`, a `MediaTypeConstraintException` | |
+| the same parser, `.tryParse` | `Optional<MediaType>` | 16 | | 0 |
+| the same parser, `.isValid` | `boolean` | 0 | | 0 |
+
+The caller's functions, per call (`MediaTypeParser.ANY`'s and the configured parser's) and bound once (that parser's
+`reader(value, refusal).read`), each measured whole, ranged and over a `StringBuilder`; `application/xml` is the
+constraint refusal. A held value or sentinel is a `MediaType` the function holds in a static field, and the functions
+capture nothing.
+
+| Functions | On success | Refusal of the text | Refusal by a constraint |
+|---|---|---|---|
+| `MediaType::of`, `MediaTypeRefusal.throwing()` | the `MediaType`, nothing beyond | 3,056 | 3,544 |
+| a value function returning a held `MediaType`, a refusal returning a held sentinel | 0 | 0; 320 for `text/plain;a=1;A=2` | 0 |
+
+`HeldMediaTypes.COMMON`, through its own `parse` (whole, ranged and over a `StringBuilder`) and as the value function
+of `MediaTypeParser.ANY`, of the configured parser and of a reader bound to either:
+
+| Input | On success |
+|---|---|
+| a media type held, in any spelling: `application/json`, `Application/Problem+JSON`, `Text/HTML; Charset="UTF-8"` | 0 |
+| a media type held by none: `application/hal+json`, `text/html;charset=iso-8859-1` | the `MediaType` (128, 296), nothing beyond |
+
+A refusal costs what `parse`'s does.
+
+A text refused for its length, past 1,024 bytes, allocates nothing but where it throws, and there 3,104.
+
+The text is read by index, judged in place, and copied only into the strings of the value built, so a whole text, a
+range `[from, to)` and a `CharSequence` that is not a `String` cost the same. Text already in lowercase, quoted or
+not, allocates nothing beyond the value. A type, a subtype, a parameter name other than `charset` or a `charset`
+value with a capital in it is copied, then folded into the string kept by `String.toLowerCase`: folding it in an
+array instead drops less, and makes the parse slower. A quoted value with a `quoted-pair` is built in an array the
+string is copied from. A media type with no parameters holds the one empty map every such value shares, and the name
+`charset` is one string in any spelling, so a parse builds neither. A media type with a second parameter holds the
+names read so far, folded, so that a repeat is found without reading the parameters again.
+
+Measured on JDK 25.0.2 (Oracle HotSpot, 64-bit, arm64), with compressed oops and class pointers and without compact
+object headers, **in the interpreter** (`-Xint`). The interpreter allocates exactly what the bytecode does, the same
+on every run; compiled code only allocates less, because C2 removes some objects at some call sites and not at
+others. So each figure is the most a call allocates.
+
+`MediaTypeParseAllocationTest` holds what a call allocates beyond its value, and what a refusal that is not thrown
+allocates, exactly, against the same objects built directly. It holds a thrown refusal, whose stack trace is the
+JDK's own and grows with the caller's stack, to a ceiling a quarter above its figure. The size of a value (288, 128
+and 296) is the JDK's layout of it: the test prints it and does not hold it. `./gradlew parseAllocation` runs the
+test, and `test` runs it.
+
+## Speed
+
+`HeldMediaTypes.parse` finds the slash and the end of the subtype in one pass, hashing the name without case, and
+compares the held candidates in place; a text that matches none is then parsed, so it pays for that pass as well.
+Given to a parser as a value function, it is called after the parser's own scan and judgement, so a match saves only
+the building of the value, and a miss costs little more than the parse.
+
+Nanoseconds a call, each form in its own JVM, median of 7 timed runs in each of two JVMs, over a range of a larger
+`String`, JDK 25.0.2, Apple M3 Max, JIT warmed. Beside them is the table a caller would otherwise write: a
+`HashMap<String, MediaType>` of the same media types keyed on their canonical text, `get` of the range's substring,
+and `MediaType.parse` of it where that is null.
+
+| Text | `MediaTypeParser.ANY.parse` with `MediaType::of` | `HeldMediaTypes.COMMON.parse` | `ANY.reader(COMMON, throwing()).read` | `HashMap`, then `parse` |
+|---|---|---|---|---|
+| `application/json` | 52 | 24 | 37 | 12 |
+| `Application/JSON` | 66 | 21 | 40 | 71 |
+| `text/plain;charset=utf-8` | 99 | 30 | 60 | 11 |
+| `text/plain; charset=UTF-8` | 101 | 31 | 62 | 108 |
+| `application/hal+json`, held by none | 70 | 82 | 81 | 83 |
+| `text/html;charset=iso-8859-1`, held by none | 102 | 128 | 128 | 124 |
+
+A match is two to three times quicker than `parse`, in every spelling. A text held by none costs 10 to 25 ns more
+than `parse` through `HeldMediaTypes.parse`, which is the pass that found no match; through a reader, 10 ns more for
+a text with no parameters and some 25 ns for one with a parameter whose subtype is held with other parameters. The
+`HashMap` is quicker on the canonical spelling, even though each lookup allocates its substring, and slower than
+`parse` on any other, which it does not hold: it compares text, and a media type's equality is not the text's.
+
+## Building
+
+```
+scripts/fetch-suite.sh           # fetches the project's conformance suite, which the tests read
+./gradlew build                  # compiles, generates the Javadoc and runs the tests
+./gradlew publishToMavenLocal    # installs io.ltr8:ltr8-http:1.0.0-SNAPSHOT in ~/.m2
+```
+
+The build compiles for Java 21 on whichever JDK runs it, 21 or later, and the tests run on that JDK. To test on
+another, run the build with `JAVA_HOME` set to it.
+
+The tests include the project's conformance suite, which `scripts/fetch-suite.sh` copies into `.suite/` at the hub
+commit the file `SUITE_PIN` names: from a clone of the hub beside this repository, `../ltr8-http`, when it holds that
+commit, and otherwise from GitHub. Without it the tests fail, saying to run the script.
+
+## Issues and contributions
+
+Every port of the project answers the same questions, and the same version number means the same answers in each, but
+for the [differences the hub lists](https://github.com/ltr8-io/ltr8-http/blob/main/docs/differences.md). The hub
+keeps the project's conformance suite, texts and the answers every port must give, and this library passes every case
+of it at the hub commit its file `SUITE_PIN` names, but those of octets that are no UTF-8, which it does not read.
+
+A problem with this library, or with the project, is reported at the hub's
+[issues](https://github.com/ltr8-io/ltr8-http/issues), whichever port it concerns. Pull requests are not accepted
+here: the ports must answer alike, so a change is made by the project across every port at once, from an issue at the
+hub, which a pull request to one port cannot do. The hub's
+[CONTRIBUTING.md](https://github.com/ltr8-io/ltr8-http/blob/main/CONTRIBUTING.md) gives the policy in full.
+
+## Origin
+
+ltr8-http is written for [TSON](https://tson.io) (Typed Schema Object Notation), whose values include media types. It
+was developed as the module `ltr8-http` of TSON's Java implementation,
+[litterat/ltr8-io-tson-java](https://github.com/litterat/ltr8-io-tson-java), and moved here because it knows nothing
+of TSON and is useful without it.
+
+## Licence
+
+Copyright (c) 2026, [Litterat Pty Ltd](https://litterat.io).
+
+Apache License 2.0; see [LICENSE](https://github.com/ltr8-io/ltr8-http-java/blob/main/LICENSE).

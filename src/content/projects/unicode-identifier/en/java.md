@@ -3,7 +3,7 @@ title: "ltr8-unicode-identifier"
 description: "ltr8-unicode-identifier is a Java library for validating names written in Unicode. It says whether a string is a valid identifier, puts text into a form in which two spellings of one name are equal, and finds names that look alike. It implements three Unicode standards:"
 source:
   repository: ltr8-unicode-identifier-java
-  ref: v1.0.0-2-gd2c12fb
+  ref: "v1.0.1"
   path: README.md
 ---
 
@@ -26,6 +26,10 @@ It implements three Unicode standards:
   look-alike strings share, as `admin` does with the same word begun by the Cyrillic letter U+0430, and the
   restriction levels that limit how scripts mix in one name. These are methods of `Unicode`, and a
   `ConfusableScope` checks a set of names.
+
+It is the Java port of the ltr8-unicode-identifier project, one library in several languages, whose hub is
+[ltr8-io/ltr8-unicode-identifier](https://github.com/ltr8-io/ltr8-unicode-identifier). The project's documentation
+is published at https://ltr8.io.
 
 ## A first look
 
@@ -130,7 +134,8 @@ Unicode.isVirama('\u094D');              // true: DEVANAGARI SIGN VIRAMA
 `ASCII_CASEFOLD`. `apply(text)` puts text into the form and `isNormalized(text)` says whether it already is. A form
 is a `UnaryOperator<String>`, so it stands where a function over text is wanted, as in
 `names.map(Normalization.NFKC_CASEFOLD)`. `Unicode.nfc`, `Unicode.nfkc` and `Unicode.nfkcCasefold` are the same
-forms as static calls.
+forms as static calls. `NFKC_CASEFOLD` folds the text in NFD, as the Unicode Standard's identifier caseless match
+does (D147), so two spellings of one text fold to one string whatever form each arrives in.
 
 ```java
 Normalization.NFKC.apply("\uFB01le");                // "file", from the fi ligature
@@ -286,17 +291,34 @@ General_Category and Script are `java.lang.Character`'s and are not wrapped here
 ## Building
 
 ```
+scripts/fetch-references.sh      # fetches the Unicode data files the tests and the table generator read
 ./gradlew build                  # compiles, generates the Javadoc and runs the tests
-./gradlew publishToMavenLocal    # installs io.ltr8:ltr8-unicode-identifier:1.0.1-SNAPSHOT in ~/.m2
+./gradlew publishToMavenLocal    # installs io.ltr8:ltr8-unicode-identifier:1.0.1 in ~/.m2
 ./gradlew generateUnicodeTables  # rewrites the carried tables from the Unicode data files
 ```
 
 The build compiles for Java 21 on whichever JDK runs it, 21 or later, and the tests run on that JDK and against its
 Unicode version. To test on another, run the build with `JAVA_HOME` set to it.
 
-The Unicode data files the tables are generated from, and the tests hold them to, are in
-`src/tables/resources/io/ltr8/unicode/identifier/ucd/`, each as unicode.org serves it; `SOURCES.txt` there names
-where each came from. They are no part of the published jar.
+The Unicode data files the tables are generated from, and the tests hold them to, are in `ucd/` of
+[ltr8-io/ltr8-unicode-identifier](https://github.com/ltr8-io/ltr8-unicode-identifier), the repository of what this
+library's implementations in each language share: each file as unicode.org serves it, and `SOURCES.txt` there names
+where each came from. `scripts/fetch-references.sh` checks that directory out into `.references/`, at the commit
+the script pins. The tests and the table generator need it, and the build says so where it is absent; compiling and
+the jars need only what is committed. The data files are no part of the published jar.
+
+## Issues and contributions
+
+Every port of the project answers the same questions, and the same version number means the same answers in each
+on hosts of one Unicode version, but for the
+[differences the hub lists](https://github.com/ltr8-io/ltr8-unicode-identifier/blob/main/docs/differences.md).
+
+A problem with this library, or with the project, is reported at the hub's
+[issues](https://github.com/ltr8-io/ltr8-unicode-identifier/issues), whichever port it concerns. Pull requests are
+not accepted here: the ports must answer alike, so a change is made by the project across every port at once, from
+an issue at the hub, which a pull request to one port cannot do. The hub's
+[CONTRIBUTING.md](https://github.com/ltr8-io/ltr8-unicode-identifier/blob/main/CONTRIBUTING.md) gives the policy in
+full.
 
 ## Origin
 
@@ -307,10 +329,12 @@ with its history because it knows nothing of TSON and is useful without it.
 
 ## Licence
 
-Apache License 2.0; see [LICENSE](https://github.com/ltr8-io/ltr8-unicode-identifier-java/blob/main/LICENSE).
+Copyright (c) 2026, [Litterat Pty Ltd](https://litterat.io).
+
+Apache License 2.0; see [LICENSE](https://github.com/ltr8-io/ltr8-unicode-identifier-java/blob/v1.0.1/LICENSE).
 
 The tables the library carries are derived from data files of the Unicode Character Database and of UTS #39, which
 are Copyright © 1991-2026 Unicode, Inc. and published under the
-[Unicode License V3](https://www.unicode.org/license.txt). [NOTICE](https://github.com/ltr8-io/ltr8-unicode-identifier-java/blob/main/NOTICE) says so, and each jar the build makes
+[Unicode License V3](https://www.unicode.org/license.txt). [NOTICE](https://github.com/ltr8-io/ltr8-unicode-identifier-java/blob/v1.0.1/NOTICE) says so, and each jar the build makes
 carries the licence, the notice and the Unicode License's own notice as `META-INF/LICENSE`, `META-INF/NOTICE` and
 `META-INF/LICENSE-unicode.txt`.

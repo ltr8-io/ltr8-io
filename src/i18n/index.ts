@@ -22,13 +22,15 @@ export interface LocaleInfo {
   /** The language's own name for itself, for a picker. */
   name: string;
   dir: 'ltr' | 'rtl';
+  /** The BCP 47 tag `Intl` formats in: English lists are written as British English writes them. */
+  intl: string;
   strings: Partial<Strings>;
 }
 
 export const DEFAULT_LOCALE = 'en';
 
 export const LOCALES: Record<string, LocaleInfo> = {
-  en: { name: 'English', dir: 'ltr', strings: en },
+  en: { name: 'English', dir: 'ltr', intl: 'en-GB', strings: en },
 };
 
 export const LOCALE_CODES = Object.keys(LOCALES);

@@ -1,14 +1,19 @@
 ## About
 
-ltr8.io is the home of the ltr8 libraries, published by Litterat Pty Ltd: small implementations
-of published standards, each with no dependencies. A library implements a named standard, says
-which parts it covers, and refuses input outside it with a reason and a position rather than
-reinterpreting it. Each library is implemented in more than one programming language, and its
-ports are compared with each other, answer for answer.
+ltr8.io is the home of the ltr8 libraries, published by Litterat Pty Ltd: small implementations of
+published standards, which depend on nothing outside the ltr8 family except where a language lacks
+what a library needs: in Rust, a crate for a value the language has no type for, and for
+ltr8-unicode-identifier, a normalization package in Go and in Rust. A library implements named
+standards, says which parts it covers, and refuses input outside them with a reason and a position
+rather than reinterpreting it. Each library is written in Java, TypeScript, Python, Go and Rust, or
+is to be; its ports are held to one conformance suite, kept in the project's hub, and compared with
+each other, answer for answer.
 
 The libraries were written for TSON (Typed Schema Object Notation, https://tson.io) and are
 published on their own because they know nothing of TSON and are useful without it.
 
-Every project has an overview, which states the contract every implementation keeps, and one
-document per programming language, which is that implementation's full reference: requirements,
-the public API, conformance, limits and licence.
+Every project has an overview, which states the contract every implementation keeps, what the
+library includes, and where the implementations differ, and one document per programming language
+that has code, which is that implementation's full reference: requirements, the public API,
+conformance, limits and licence. A document of an implementation that is in development describes
+its repository's main branch, and may change before its first release.

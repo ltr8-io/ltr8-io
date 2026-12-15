@@ -13,8 +13,10 @@
  * - `released`: a version is on the language's package registry. `version` names the latest.
  * - `prerelease`: only a prerelease is on the registry. `version` names it, as its ecosystem
  *   spells one, and the install lines ask for exactly that version.
- * - `development`: the code exists and nothing is published.
- * - `planned`: named, not started.
+ * - `development`: being written, and nothing is published. Its code is on its repository's `main`,
+ *   or still on a branch before its first implementation merges; its README is synced once `main`
+ *   holds the code.
+ * - `planned`: named, and not begun. Its README is not synced.
  */
 export type Status = 'released' | 'prerelease' | 'development' | 'planned';
 
@@ -60,7 +62,7 @@ export interface Implementation {
   package: string;
   /** What the code names it by, where that is not the package: a JPMS module, an import. */
   module?: string;
-  /** The runtime it needs, in symbols rather than a sentence: "Java 21+". */
+  /** The runtime it needs, in symbols rather than a sentence: "Java 21+". Required unless planned. */
   requires?: string;
   /** The public source repository. Absent while it is private or not yet pushed. */
   repository?: string;
@@ -135,9 +137,107 @@ export const LANGUAGES: Language[] = [
     packageUrl: (pkg) => `https://pypi.org/project/${pkg}/`,
     install: (pkg, version, exact) => [{ tool: 'pip', lang: 'sh', code: `pip install ${pkg}${exact ? `==${version}` : ''}` }],
   },
+  {
+    slug: 'go',
+    name: 'Go',
+    registry: 'pkg.go.dev',
+    highlight: 'go',
+    packageUrl: (pkg) => `https://pkg.go.dev/${pkg}`,
+    install: (pkg, version, exact) => [{ tool: 'go', lang: 'sh', code: `go get ${pkg}${exact ? `@v${version}` : ''}` }],
+  },
+  {
+    slug: 'rust',
+    name: 'Rust',
+    registry: 'crates.io',
+    highlight: 'rust',
+    packageUrl: (pkg) => `https://crates.io/crates/${pkg}`,
+    install: (pkg, version, exact) => [{ tool: 'Cargo', lang: 'sh', code: `cargo add ${pkg}${exact ? `@=${version}` : ''}` }],
+  },
 ];
 
+/**
+ * A port named and not yet written: its repository is public and holds its licence and its rules.
+ * `requires` is there where the project's hub has fixed the minimum runtime.
+ */
+function planned(project: string, language: string, requires?: string): Implementation {
+  const pkg: Record<string, string> = {
+    java: `io.ltr8:ltr8-${project}`,
+    typescript: `@ltr8/${project}`,
+    python: `ltr8-${project}`,
+    go: `ltr8.io/${project}`,
+    rust: `ltr8-${project}`,
+  };
+  return {
+    language,
+    status: 'planned',
+    package: pkg[language],
+    requires,
+    repository: `https://github.com/ltr8-io/ltr8-${project}-${language}`,
+  };
+}
+
 export const PROJECTS: Project[] = [
+  {
+    slug: 'unicode-units',
+    name: 'ltr8-unicode-units',
+    title: 'Unicode Units',
+    stage: 'published',
+    hub: 'https://github.com/ltr8-io/ltr8-unicode-units',
+    license: 'Apache-2.0',
+    standards: [
+      {
+        id: 'Unicode §3.9',
+        title: 'The Unicode Standard: Unicode Encoding Forms',
+        url: 'https://www.unicode.org/versions/latest/core-spec/chapter-3/',
+      },
+      {
+        id: 'RFC 3629',
+        title: 'UTF-8, a transformation format of ISO 10646',
+        url: 'https://www.rfc-editor.org/rfc/rfc3629',
+      },
+    ],
+    implementations: [
+      {
+        language: 'java',
+        status: 'development',
+        package: 'io.ltr8:ltr8-unicode-units',
+        module: 'io.ltr8.unicode.units',
+        requires: 'Java 21+',
+        repository: 'https://github.com/ltr8-io/ltr8-unicode-units-java',
+      },
+      {
+        language: 'typescript',
+        status: 'development',
+        package: '@ltr8/unicode-units',
+        requires: 'Node 24+ · browsers',
+        repository: 'https://github.com/ltr8-io/ltr8-unicode-units-typescript',
+      },
+      {
+        language: 'python',
+        status: 'development',
+        package: 'ltr8-unicode-units',
+        module: 'ltr8.unicode_units',
+        requires: 'Python 3.11+',
+        repository: 'https://github.com/ltr8-io/ltr8-unicode-units-python',
+      },
+      {
+        language: 'go',
+        status: 'development',
+        package: 'ltr8.io/unicode-units',
+        module: 'units',
+        requires: 'Go 1.26+',
+        repository: 'https://github.com/ltr8-io/ltr8-unicode-units-go',
+      },
+      {
+        language: 'rust',
+        status: 'development',
+        package: 'ltr8-unicode-units',
+        module: 'ltr8_unicode_units',
+        requires: 'Rust 1.85+ · no_std, alloc',
+        repository: 'https://github.com/ltr8-io/ltr8-unicode-units-rust',
+      },
+    ],
+  },
   {
     slug: 'iregex',
     name: 'ltr8-iregex',
@@ -198,6 +298,34 @@ sku.matches("ABC-1234")  # True
 sku.matches("ABC-1234 ")  # False: the whole string must match
 sku.matches("ref ABC-1234")  # False`,
       },
+      {
+        language: 'go',
+        status: 'development',
+        package: 'ltr8.io/iregex',
+        module: 'iregex',
+        requires: 'Go 1.26+',
+        repository: 'https://github.com/ltr8-io/ltr8-iregex-go',
+        sample: `import iregex "ltr8.io/iregex"
+
+sku, err := iregex.Parse("[A-Z]{3}-[0-9]{4}") // err is nil
+sku.Matches("ABC-1234")                       // true
+sku.Matches("ABC-1234 ")                      // false: the whole string must match
+sku.Matches("ref ABC-1234")                   // false`,
+      },
+      {
+        language: 'rust',
+        status: 'development',
+        package: 'ltr8-iregex',
+        module: 'ltr8_iregex',
+        requires: 'Rust 1.85+ · no_std, alloc',
+        repository: 'https://github.com/ltr8-io/ltr8-iregex-rust',
+        sample: `use ltr8_iregex::IRegex;
+
+let sku = IRegex::parse("[A-Z]{3}-[0-9]{4}")?;
+sku.matches("ABC-1234"); // true
+sku.matches("ABC-1234 "); // false: the whole string must match
+sku.matches("ref ABC-1234"); // false`,
+      },
     ],
   },
   {
@@ -228,8 +356,8 @@ sku.matches("ref ABC-1234")  # False`,
       {
         language: 'java',
         status: 'released',
-        version: '1.0.0',
-        released: '2026-12-08',
+        version: '1.0.1',
+        released: '2026-12-09',
         package: 'io.ltr8:ltr8-unicode-identifier',
         module: 'io.ltr8.unicode.identifier',
         requires: 'Java 21+',
@@ -241,23 +369,599 @@ unicode.firstCollision(List.of("order", "payment", "payrnent"));
       },
       {
         language: 'typescript',
-        status: 'development',
+        status: 'released',
+        version: '1.0.1',
+        released: '2026-12-09',
         package: '@ltr8/unicode-identifier',
         requires: 'Node 24+ · browsers',
         repository: 'https://github.com/ltr8-io/ltr8-unicode-identifier-typescript',
+        sample: `import { unicodeRuntime } from '@ltr8/unicode-identifier';
+
+const unicode = unicodeRuntime();
+unicode.confusable('admin', '\\u0430dmin'); // true: Cyrillic a
+unicode.firstCollision(['order', 'payment', 'payrnent']);
+// { first: 'payment', second: 'payrnent' }`,
+      },
+      {
+        language: 'python',
+        status: 'development',
+        package: 'ltr8-unicode-identifier',
+        module: 'ltr8.unicode_identifier',
+        requires: 'Python 3.12+',
+        repository: 'https://github.com/ltr8-io/ltr8-unicode-identifier-python',
+      },
+      {
+        language: 'go',
+        status: 'development',
+        package: 'ltr8.io/unicode-identifier',
+        module: 'identifier',
+        requires: 'Go 1.26+',
+        repository: 'https://github.com/ltr8-io/ltr8-unicode-identifier-go',
+      },
+      {
+        language: 'rust',
+        status: 'development',
+        package: 'ltr8-unicode-identifier',
+        module: 'ltr8_unicode_identifier',
+        requires: 'Rust 1.85+ · no_std, alloc',
+        repository: 'https://github.com/ltr8-io/ltr8-unicode-identifier-rust',
       },
     ],
   },
   {
-    slug: 'tson',
-    name: 'tson',
-    title: 'TSON',
-    stage: 'upcoming',
-    home: 'https://tson.io',
-    standards: [],
+    slug: 'uuid',
+    name: 'ltr8-uuid',
+    title: 'UUIDs',
+    stage: 'published',
+    hub: 'https://github.com/ltr8-io/ltr8-uuid',
+    license: 'Apache-2.0',
+    standards: [
+      { id: 'RFC 9562', title: 'Universally Unique IDentifiers (UUIDs)', url: 'https://www.rfc-editor.org/rfc/rfc9562' },
+    ],
     implementations: [
-      { language: 'java', status: 'development', package: 'io.ltr8:tson' },
-      { language: 'typescript', status: 'development', package: '@ltr8/tson' },
+      {
+        language: 'java',
+        status: 'development',
+        package: 'io.ltr8:ltr8-uuid',
+        module: 'io.ltr8.uuid',
+        requires: 'Java 21+',
+        repository: 'https://github.com/ltr8-io/ltr8-uuid-java',
+        sample: `UUID id = Uuids.parse("017F22E2-79B0-7CC3-98C4-DC0C0C07398F");
+id.toString();               // "017f22e2-79b0-7cc3-98c4-dc0c0c07398f"
+Uuids.variant(id);           // IETF
+Uuids.version(id);           // OptionalInt[7]
+Uuids.timestampInstant(id);  // Optional[2022-02-22T19:22:22Z]
+Uuids.isValid("{017f22e2-79b0-7cc3-98c4-dc0c0c07398f}");  // false`,
+      },
+      {
+        language: 'typescript',
+        status: 'development',
+        package: '@ltr8/uuid',
+        requires: 'Node 24+ · browsers',
+        repository: 'https://github.com/ltr8-io/ltr8-uuid-typescript',
+        sample: `import { parseUuid, uuidEpochMilliseconds, uuidRefusal, uuidVersion } from '@ltr8/uuid';
+
+const id = parseUuid('019B0E2A-7C00-7000-8000-000000000000'); // '019b0e2a-7c00-7000-8000-000000000000'
+uuidVersion(id); // 7
+uuidEpochMilliseconds(id); // 1765469223936
+uuidRefusal('019b0e2a-7c00-7000-8000-00000000000'); // { reason: 'LENGTH', index: 35 }`,
+      },
+      {
+        language: 'python',
+        status: 'development',
+        package: 'ltr8-uuid',
+        module: 'ltr8.uuid',
+        requires: 'Python 3.11+',
+        repository: 'https://github.com/ltr8-io/ltr8-uuid-python',
+        sample: `from ltr8.uuid import is_valid_uuid, parse_uuid, uuid_unix_millis
+
+value = parse_uuid("017f22e2-79b0-7cc3-98c4-dc0c0c07398f")
+value.version  # 7
+uuid_unix_millis(value)  # 1645557742000
+is_valid_uuid("urn:uuid:017f22e2-79b0-7cc3-98c4-dc0c0c07398f")  # False`,
+      },
+      {
+        language: 'go',
+        status: 'development',
+        package: 'ltr8.io/uuid',
+        module: 'uuids',
+        requires: 'Go 1.27+',
+        repository: 'https://github.com/ltr8-io/ltr8-uuid-go',
+        sample: `import uuids "ltr8.io/uuid"
+
+id, err := uuids.Parse("017F22E2-79B0-7CC3-98C4-DC0C0C07398F") // err is nil
+uuids.VersionOf(id)                                   // 7, true
+uuids.TimeOf(id)                                      // 2022-02-22 19:22:22 +0000 UTC, true
+uuids.Valid("{017f22e2-79b0-7cc3-98c4-dc0c0c07398f}") // false`,
+      },
+      {
+        language: 'rust',
+        status: 'development',
+        package: 'ltr8-uuid',
+        module: 'ltr8_uuid',
+        requires: 'Rust 1.85+',
+        repository: 'https://github.com/ltr8-io/ltr8-uuid-rust',
+        sample: `use ltr8_uuid::{parse, unix_millis, version};
+
+let id = parse("017F22E2-79B0-7CC3-98C4-DC0C0C07398F")?;
+version(id);      // Some(7)
+unix_millis(id);  // Some(1645557742000)
+parse("{017f22e2-79b0-7cc3-98c4-dc0c0c07398f}").is_err();  // true`,
+      },
+    ],
+  },
+  {
+    slug: 'bytes',
+    name: 'ltr8-bytes',
+    title: 'Base Encodings',
+    stage: 'published',
+    hub: 'https://github.com/ltr8-io/ltr8-bytes',
+    license: 'Apache-2.0',
+    standards: [
+      { id: 'RFC 4648', title: 'The Base16, Base32, and Base64 Data Encodings', url: 'https://www.rfc-editor.org/rfc/rfc4648' },
+    ],
+    implementations: [
+      {
+        language: 'java',
+        status: 'development',
+        package: 'io.ltr8:ltr8-bytes',
+        module: 'io.ltr8.bytes',
+        requires: 'Java 21+',
+        repository: 'https://github.com/ltr8-io/ltr8-bytes-java',
+        sample: `byte[] octets = BytesEncoding.BASE64.parse("Zm9vYmFy");  // the octets of "foobar"
+BytesEncoding.BASE32.text(octets);                       // "MZXW6YTBOI======"
+BytesEncoding.BASE64.isValid("Zm9v YmF");                // false: a space is no base64
+BytesParser sha256 = BytesEncoding.BASE64.parser().length(32).build();
+sha256.tryParse("TWFu");                                 // Optional.empty: 3 octets`,
+      },
+      {
+        language: 'typescript',
+        status: 'development',
+        package: '@ltr8/bytes',
+        requires: 'Node 24+ · browsers',
+        repository: 'https://github.com/ltr8-io/ltr8-bytes-typescript',
+        sample: `import { bytesParser, bytesRefusal, bytesText, parseBytes } from '@ltr8/bytes';
+
+parseBytes('TWFu', 'BASE64'); // Uint8Array(3) [77, 97, 110]
+bytesText(new Uint8Array([77, 97, 110]), 'BASE32'); // 'JVQW4==='
+bytesRefusal('TW-u', 'BASE64'); // { reason: 'CHARACTER', index: 2 }
+bytesParser('BASE64', { length: 32 }).refusal('TWFu'); // { constraint: 'LENGTH', count: 3 }`,
+      },
+      {
+        language: 'python',
+        status: 'development',
+        package: 'ltr8-bytes',
+        module: 'ltr8.bytes',
+        requires: 'Python 3.11+',
+        repository: 'https://github.com/ltr8-io/ltr8-bytes-python',
+        sample: `from ltr8.bytes import bytes_text, is_valid_bytes, parse_bytes
+
+parse_bytes("Zm9vYmFy", "base64")  # b'foobar'
+parse_bytes("MZXW6YTBOI======", "base32")  # b'foobar'
+bytes_text(b"fooba", "base64url")  # 'Zm9vYmE='
+is_valid_bytes("Zm9v YmFy", "base64")  # False`,
+      },
+      {
+        language: 'go',
+        status: 'development',
+        package: 'ltr8.io/bytes',
+        module: 'octets',
+        requires: 'Go 1.26+',
+        repository: 'https://github.com/ltr8-io/ltr8-bytes-go',
+        sample: `import octets "ltr8.io/bytes"
+
+raw, err := octets.Base64.Parse("Zm9vYmFy") // "foobar", nil
+octets.Base32.Text(raw)                    // "MZXW6YTBOI======"
+octets.Base16.Text(raw)                    // "666f6f626172"
+_, err = octets.Base64.Parse("Zm9v\\n\\n\\n\\n") // no character of the alphabet at index 4`,
+      },
+      {
+        language: 'rust',
+        status: 'development',
+        package: 'ltr8-bytes',
+        module: 'ltr8_bytes',
+        requires: 'Rust 1.85+',
+        repository: 'https://github.com/ltr8-io/ltr8-bytes-rust',
+        sample: `use ltr8_bytes::Encoding;
+
+Encoding::Base64.parse("Zm9vYmFy")?;   // b"foobar"
+Encoding::Base32.text(b"foob");        // "MZXW6YQ="
+Encoding::Base16.parse("666F6f62")?;   // b"foob": either case is read
+Encoding::Base64.is_valid("Zm9 YmFy"); // false`,
+      },
+    ],
+  },
+  {
+    slug: 'datetime',
+    name: 'ltr8-datetime',
+    title: 'Dates and Times',
+    stage: 'published',
+    hub: 'https://github.com/ltr8-io/ltr8-datetime',
+    license: 'Apache-2.0',
+    standards: [
+      { id: 'RFC 3339', title: 'Date and Time on the Internet: Timestamps', url: 'https://www.rfc-editor.org/rfc/rfc3339' },
+      { id: 'XML Schema 1.1 Part 2', title: 'W3C XML Schema Definition Language (XSD) 1.1 Part 2: Datatypes', url: 'https://www.w3.org/TR/xmlschema11-2/' },
+    ],
+    implementations: [
+      {
+        language: 'java',
+        status: 'development',
+        package: 'io.ltr8:ltr8-datetime',
+        module: 'io.ltr8.datetime',
+        requires: 'Java 21+',
+        repository: 'https://github.com/ltr8-io/ltr8-datetime-java',
+        sample: `LocalDate day = Dates.parse("2026-01-31");    // 2026-01-31
+Dates.parse("2026-02-30");                    // DateTimeSyntaxException: DAY at index 8
+Durations.text(Durations.parse("P1DT90M"));   // "PT25H30M": hours carry the days
+Periods.text(Period.ofMonths(18));            // "P1Y6M"`,
+      },
+      {
+        language: 'typescript',
+        status: 'development',
+        package: '@ltr8/datetime',
+        requires: 'Node 24+ · browsers',
+        repository: 'https://github.com/ltr8-io/ltr8-datetime-typescript',
+        sample: `import { dateRefusal, durationText, parseDate, parseDuration, parsePeriod } from '@ltr8/datetime';
+
+parseDate('2026-01-31'); // { year: 2026, month: 1, day: 31 }
+dateRefusal('2026-02-30'); // { reason: 'DAY', index: 8, detail: … }
+durationText(parseDuration('P1DT90M')); // 'PT25H30M'
+parsePeriod('P1Y6M'); // { months: 18 }`,
+      },
+      {
+        language: 'python',
+        status: 'development',
+        package: 'ltr8-datetime',
+        module: 'ltr8.datetime',
+        requires: 'Python 3.11+',
+        repository: 'https://github.com/ltr8-io/ltr8-datetime-python',
+      },
+      {
+        language: 'go',
+        status: 'development',
+        package: 'ltr8.io/datetime',
+        module: 'datetime',
+        requires: 'Go 1.26+',
+        repository: 'https://github.com/ltr8-io/ltr8-datetime-go',
+      },
+      {
+        language: 'rust',
+        status: 'development',
+        package: 'ltr8-datetime',
+        module: 'ltr8_datetime',
+        requires: 'Rust 1.85+',
+        repository: 'https://github.com/ltr8-io/ltr8-datetime-rust',
+        sample: `use ltr8_datetime::{Date, Duration, OffsetDateTime, Period};
+
+OffsetDateTime::parse("2026-12-15T09:30:00.25+10:00")?.time().offset_minutes(); // 600
+Duration::parse("P3W")?.to_string(); // "PT504H"
+Period::parse("P18M")?.to_string(); // "P1Y6M"
+Date::parse("2026-02-30").unwrap_err().to_string(); // "a day that the month does not have, at byte 8"`,
+      },
+    ],
+  },
+  {
+    slug: 'http',
+    name: 'ltr8-http',
+    title: 'HTTP Field Values',
+    stage: 'published',
+    hub: 'https://github.com/ltr8-io/ltr8-http',
+    license: 'Apache-2.0',
+    standards: [
+      { id: 'RFC 6838', title: 'Media Type Specifications and Registration Procedures', url: 'https://www.rfc-editor.org/rfc/rfc6838' },
+      { id: 'RFC 9110', title: 'HTTP Semantics', url: 'https://www.rfc-editor.org/rfc/rfc9110' },
+      { id: 'RFC 6839', title: 'Additional Media Type Structured Syntax Suffixes', url: 'https://www.rfc-editor.org/rfc/rfc6839' },
+    ],
+    implementations: [
+      {
+        language: 'java',
+        status: 'development',
+        package: 'io.ltr8:ltr8-http',
+        module: 'io.ltr8.http',
+        requires: 'Java 21+',
+        repository: 'https://github.com/ltr8-io/ltr8-http-java',
+        sample: `MediaType type = MediaType.parse("Text/HTML; Charset=\\"UTF-8\\"");
+type.type();                                      // "text"
+type.parameters();                                // {charset=utf-8}
+type.toString();                                  // "text/html;charset=utf-8"
+MediaType.parse("application/ld+json").suffix();  // Optional[json]
+MediaType.isValid("*/*");                         // false: a media range is not a media type`,
+      },
+      {
+        language: 'typescript',
+        status: 'development',
+        package: '@ltr8/http',
+        requires: 'Node 24+ · browsers',
+        repository: 'https://github.com/ltr8-io/ltr8-http-typescript',
+        sample: `import { isValidMediaType, mediaTypeText, parseMediaType } from '@ltr8/http';
+
+const html = parseMediaType('Text/HTML; Charset="UTF-8"');
+mediaTypeText(html); // 'text/html;charset=utf-8'
+html.parameters; // [{ name: 'charset', value: 'utf-8' }]
+isValidMediaType('*/*'); // false: a media range is not a media type`,
+      },
+      {
+        language: 'python',
+        status: 'development',
+        package: 'ltr8-http',
+        module: 'ltr8.http',
+        requires: 'Python 3.11+',
+        repository: 'https://github.com/ltr8-io/ltr8-http-python',
+      },
+      {
+        language: 'go',
+        status: 'development',
+        package: 'ltr8.io/http',
+        module: 'httpfield',
+        requires: 'Go 1.26+',
+        repository: 'https://github.com/ltr8-io/ltr8-http-go',
+        sample: `import httpfield "ltr8.io/http"
+
+mediaType, err := httpfield.ParseMediaType("Application/LD+JSON; Charset=UTF-8") // err is nil
+mediaType.String()              // "application/ld+json;charset=utf-8"
+mediaType.Suffix()              // "json", true
+mediaType.Parameter("CHARSET")  // "utf-8", true
+httpfield.ValidMediaType("*/*") // false: a media range is not a media type`,
+      },
+      {
+        language: 'rust',
+        status: 'development',
+        package: 'ltr8-http',
+        module: 'ltr8_http',
+        requires: 'Rust 1.85+',
+        repository: 'https://github.com/ltr8-io/ltr8-http-rust',
+        sample: `use ltr8_http::MediaType;
+
+let media_type = MediaType::parse("Application/LD+JSON; charset=UTF-8")?;
+media_type.suffix();              // Some("json")
+media_type.parameter("CHARSET");  // Some("utf-8")
+media_type.to_string();           // "application/ld+json;charset=utf-8"
+MediaType::is_valid("*/*");       // false: a media range is not a media type`,
+      },
+    ],
+  },
+  {
+    slug: 'internet',
+    name: 'ltr8-internet',
+    title: 'Network Identifiers',
+    stage: 'published',
+    hub: 'https://github.com/ltr8-io/ltr8-internet',
+    license: 'Apache-2.0',
+    standards: [
+      { id: 'RFC 3986', title: 'Uniform Resource Identifier (URI): Generic Syntax', url: 'https://www.rfc-editor.org/rfc/rfc3986' },
+      { id: 'RFC 3987', title: 'Internationalized Resource Identifiers (IRIs)', url: 'https://www.rfc-editor.org/rfc/rfc3987' },
+      { id: 'RFC 6570', title: 'URI Template', url: 'https://www.rfc-editor.org/rfc/rfc6570' },
+      { id: 'RFC 4291', title: 'IP Version 6 Addressing Architecture', url: 'https://www.rfc-editor.org/rfc/rfc4291' },
+      { id: 'RFC 5952', title: 'A Recommendation for IPv6 Address Text Representation', url: 'https://www.rfc-editor.org/rfc/rfc5952' },
+      { id: 'RFC 4632', title: 'Classless Inter-domain Routing (CIDR): The Internet Address Assignment and Aggregation Plan', url: 'https://www.rfc-editor.org/rfc/rfc4632' },
+      { id: 'RFC 9542', title: 'IANA Considerations and IETF Protocol and Documentation Usage for IEEE 802 Parameters', url: 'https://www.rfc-editor.org/rfc/rfc9542' },
+      { id: 'RFC 1123', title: 'Requirements for Internet Hosts -- Application and Support', url: 'https://www.rfc-editor.org/rfc/rfc1123' },
+      { id: 'RFC 5890', title: 'Internationalized Domain Names for Applications (IDNA): Definitions and Document Framework', url: 'https://www.rfc-editor.org/rfc/rfc5890' },
+      { id: 'RFC 5891', title: 'Internationalized Domain Names in Applications (IDNA): Protocol', url: 'https://www.rfc-editor.org/rfc/rfc5891' },
+      { id: 'RFC 5892', title: 'The Unicode Code Points and Internationalized Domain Names for Applications (IDNA)', url: 'https://www.rfc-editor.org/rfc/rfc5892' },
+      { id: 'RFC 5893', title: 'Right-to-Left Scripts for Internationalized Domain Names for Applications (IDNA)', url: 'https://www.rfc-editor.org/rfc/rfc5893' },
+      { id: 'RFC 3492', title: 'Punycode: A Bootstring encoding of Unicode for Internationalized Domain Names in Applications (IDNA)', url: 'https://www.rfc-editor.org/rfc/rfc3492' },
+      { id: 'RFC 5322', title: 'Internet Message Format', url: 'https://www.rfc-editor.org/rfc/rfc5322' },
+      { id: 'RFC 5321', title: 'Simple Mail Transfer Protocol', url: 'https://www.rfc-editor.org/rfc/rfc5321' },
+      { id: 'RFC 6531', title: 'SMTP Extension for Internationalized Email', url: 'https://www.rfc-editor.org/rfc/rfc6531' },
+    ],
+    implementations: [
+      {
+        language: 'java',
+        status: 'development',
+        package: 'io.ltr8:ltr8-internet',
+        module: 'io.ltr8.internet',
+        requires: 'Java 21+',
+        repository: 'https://github.com/ltr8-io/ltr8-internet-java',
+        sample: `Inet6Address address = InternetAddress.parseIpv6("2001:DB8:0:0::1");
+InternetAddress.text(address);                      // "2001:db8::1"
+InternetAddress.tryParseIpv4("0177.0.0.1");         // Optional.empty: no leading zero
+HostName.parse("xn--bcher-kva.Example").unicode();  // "bücher.example"
+HostName.parse("bücher.example").ascii();           // "xn--bcher-kva.example"`,
+      },
+      {
+        language: 'typescript',
+        status: 'development',
+        package: '@ltr8/internet',
+        requires: 'Node 24+ · Chrome or Edge 143+, Firefox 134+, Safari 18.4+',
+        repository: 'https://github.com/ltr8-io/ltr8-internet-typescript',
+        sample: `import { hostNameAscii, parseHostName, parseIpv6Address, tryParseIpv4Address } from '@ltr8/internet';
+
+parseIpv6Address('2001:DB8:0:0::1'); // '2001:db8::1'
+tryParseIpv4Address('0177.0.0.1'); // undefined: no leading zero
+parseHostName('xn--bcher-kva.Example'); // 'bücher.example'
+hostNameAscii(parseHostName('bücher.example')); // 'xn--bcher-kva.example'`,
+      },
+      {
+        language: 'python',
+        status: 'development',
+        package: 'ltr8-internet',
+        module: 'ltr8.internet',
+        requires: 'Python 3.12+',
+        repository: 'https://github.com/ltr8-io/ltr8-internet-python',
+      },
+      {
+        language: 'go',
+        status: 'development',
+        package: 'ltr8.io/internet',
+        module: 'internet',
+        requires: 'Go 1.26+',
+        repository: 'https://github.com/ltr8-io/ltr8-internet-go',
+      },
+      {
+        language: 'rust',
+        status: 'development',
+        package: 'ltr8-internet',
+        module: 'ltr8_internet',
+        requires: 'Rust 1.85+ · no_std, alloc',
+        repository: 'https://github.com/ltr8-io/ltr8-internet-rust',
+      },
+    ],
+  },
+  {
+    slug: 'number',
+    name: 'ltr8-number',
+    title: 'Numbers',
+    stage: 'published',
+    hub: 'https://github.com/ltr8-io/ltr8-number',
+    license: 'Apache-2.0',
+    standards: [
+      { id: 'RFC 8259', title: 'The JavaScript Object Notation (JSON) Data Interchange Format', url: 'https://www.rfc-editor.org/rfc/rfc8259' },
+      { id: 'ISO/IEC 9899:1999', title: 'Programming languages — C', url: 'https://www.open-std.org/jtc1/sc22/wg14/www/standards' },
+      { id: 'IEEE 754-2019', title: 'IEEE Standard for Floating-Point Arithmetic', url: 'https://standards.ieee.org/ieee/754/6210/' },
+      { id: 'YAML 1.2.2', title: 'YAML Ain’t Markup Language (YAML™) revision 1.2.2', url: 'https://yaml.org/spec/1.2.2/' },
+    ],
+    implementations: [
+      {
+        language: 'java',
+        status: 'development',
+        package: 'io.ltr8:ltr8-number',
+        module: 'io.ltr8.number',
+        requires: 'Java 21+',
+        repository: 'https://github.com/ltr8-io/ltr8-number-java',
+        sample: `NumberParser json = NumberParser.builder(NumberGrammar.JSON).build();
+json.parseDouble("0.1");        // 0.1
+json.parseDouble("1e999");      // Infinity: the nearest double
+json.parseBigDecimal("1.50");   // 1.50, scale 2
+json.parseLong("01");           // NumberSyntaxException: CHARACTER at index 1`,
+      },
+      {
+        language: 'typescript',
+        status: 'development',
+        package: '@ltr8/number',
+        requires: 'Node 24+ · browsers',
+        repository: 'https://github.com/ltr8-io/ltr8-number-typescript',
+        sample: `import { JSON_NUMBER_GRAMMAR, numberParser } from '@ltr8/number';
+
+const json = numberParser({ grammar: JSON_NUMBER_GRAMMAR });
+json.parseNumber('1e999'); // Infinity, the nearest binary64
+json.parseDecimal('0.10'); // { unscaled: 10n, exponent: -2 }
+json.numberRefusal('01'); // { reason: 'CHARACTER', index: 1 }`,
+      },
+      {
+        language: 'python',
+        status: 'development',
+        package: 'ltr8-number',
+        module: 'ltr8.number',
+        requires: 'Python 3.11+',
+        repository: 'https://github.com/ltr8-io/ltr8-number-python',
+        sample: `from ltr8.number import NumberGrammar, NumberParser
+
+parser = NumberParser(min=0)
+parser.parse_decimal("1.50")  # Decimal('1.50')
+parser.try_parse_float("-1")  # None: below the min
+NumberParser(NumberGrammar(allow_radix_prefixes=True)).parse_int("0xff")  # 255`,
+      },
+      {
+        language: 'go',
+        status: 'development',
+        package: 'ltr8.io/number',
+        module: 'number',
+        requires: 'Go 1.26+',
+        repository: 'https://github.com/ltr8-io/ltr8-number-go',
+        sample: `import number "ltr8.io/number"
+
+var parser number.Parser            // JSON's number, of at most 128 bytes
+parser.ParseFloat64("1e999")        // +Inf <nil>
+parser.ParseDecimal("1.50")         // 1.50 <nil>: exact
+parser.ParseInt64("01")             // 0 number: unexpected character at index 1`,
+      },
+      {
+        language: 'rust',
+        status: 'development',
+        package: 'ltr8-number',
+        module: 'ltr8_number',
+        requires: 'Rust 1.85+',
+        repository: 'https://github.com/ltr8-io/ltr8-number-rust',
+        sample: `use ltr8_number::{NumberGrammar, NumberParser};
+
+let json = NumberParser::new(NumberGrammar::JSON);
+json.parse::<i64>("42")?; // 42
+json.parse::<f64>("0.1")?; // 0.1, the nearest binary64
+json.parse::<f64>("1e999")?; // f64::INFINITY, the nearest too`,
+      },
+    ],
+  },
+  {
+    slug: 'jsonpointer',
+    name: 'ltr8-jsonpointer',
+    title: 'JSON Pointer',
+    stage: 'published',
+    hub: 'https://github.com/ltr8-io/ltr8-jsonpointer',
+    license: 'Apache-2.0',
+    standards: [
+      { id: 'RFC 6901', title: 'JavaScript Object Notation (JSON) Pointer', url: 'https://www.rfc-editor.org/rfc/rfc6901' },
+    ],
+    implementations: [
+      {
+        language: 'java',
+        status: 'development',
+        package: 'io.ltr8:ltr8-jsonpointer',
+        module: 'io.ltr8.jsonpointer',
+        requires: 'Java 21+',
+        repository: 'https://github.com/ltr8-io/ltr8-jsonpointer-java',
+        sample: `JsonPointer pointer = JsonPointer.parse("/a~1b/m~0n/0");
+pointer.tokens();                          // [a/b, m~n, 0]
+pointer.parent().text();                   // "/a~1b/m~0n"
+JsonPointer.of("a b", "é").fragment();     // "/a%20b/%C3%A9"
+JsonPointer.arrayIndex("01");              // -1: no leading zero`,
+      },
+      {
+        language: 'typescript',
+        status: 'development',
+        package: '@ltr8/jsonpointer',
+        requires: 'Node 24+ · browsers',
+        repository: 'https://github.com/ltr8-io/ltr8-jsonpointer-typescript',
+        sample: `import { jsonPointerRefusal, jsonPointerTokens, parseJsonPointer } from '@ltr8/jsonpointer';
+
+const pointer = parseJsonPointer('/paths/~1users/0');
+jsonPointerTokens(pointer); // ['paths', '/users', '0']
+jsonPointerRefusal('/a~2'); // { reason: 'ESCAPE', index: 2 }`,
+      },
+      {
+        language: 'python',
+        status: 'development',
+        package: 'ltr8-jsonpointer',
+        module: 'ltr8.jsonpointer',
+        requires: 'Python 3.11+',
+        repository: 'https://github.com/ltr8-io/ltr8-jsonpointer-python',
+        sample: `from ltr8.jsonpointer import JsonPointer
+
+pointer = JsonPointer.parse("/foo/a~1b/0")
+pointer.tokens  # ('foo', 'a/b', '0')
+pointer.parent  # JsonPointer(('foo', 'a/b'))
+JsonPointer(["m~n", "c%d"]).fragment()  # '/m~0n/c%25d'`,
+      },
+      {
+        language: 'go',
+        status: 'development',
+        package: 'ltr8.io/jsonpointer',
+        module: 'jsonpointer',
+        requires: 'Go 1.27+',
+        repository: 'https://github.com/ltr8-io/ltr8-jsonpointer-go',
+        sample: `import jsonpointer "ltr8.io/jsonpointer"
+
+pointer, err := jsonpointer.Parse("/a~1b/0") // err is nil
+slices.Collect(pointer.Tokens())          // ["a/b" "0"]
+pointer.Parent()                          // "/a~1b"
+jsonpointer.ParseFragment("/c%25d/%7E0")  // "/c%d/~0", nil
+jsonpointer.ArrayIndex("01")              // 0, false: no leading zero`,
+      },
+      {
+        language: 'rust',
+        status: 'development',
+        package: 'ltr8-jsonpointer',
+        module: 'ltr8_jsonpointer',
+        requires: 'Rust 1.85+',
+        repository: 'https://github.com/ltr8-io/ltr8-jsonpointer-rust',
+        sample: `use ltr8_jsonpointer::{array_index, JsonPointer};
+
+let pointer = JsonPointer::parse("/foo/a~1b/0")?;
+pointer.tokens().collect::<Vec<_>>();                   // ["foo", "a/b", "0"]
+JsonPointer::from_tokens(["c%d", "e^f"]).to_fragment(); // "/c%25d/e%5Ef"
+array_index("0");                                       // Some(0)
+JsonPointer::parse("/a~2").is_err();                    // true: Reason::Escape, at byte 2`,
+      },
     ],
   },
 ];

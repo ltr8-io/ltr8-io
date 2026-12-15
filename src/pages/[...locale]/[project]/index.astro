@@ -3,7 +3,7 @@ import { render } from 'astro:content';
 import { Code } from 'astro:components';
 import Layout from '../../../layout/Layout.astro';
 import StatusChip from '../../../components/StatusChip.astro';
-import { LOCALES, localePath, localeStaticPaths, ui } from '../../../i18n';
+import { DEFAULT_LOCALE, LOCALES, localePath, localeStaticPaths, ui } from '../../../i18n';
 import { documented, overviewFor, translationsOf } from '../../../lib/docs';
 import {
   implementationPath,
@@ -35,12 +35,33 @@ const { title, tagline, description } = entry.data;
 const { Content } = await render(entry);
 const withDocs = await documented();
 const translations = await translationsOf(project.slug, 'overview');
+// The Go port's module path is ltr8.io/{project}, and the go command resolves it by reading this
+// page: https://ltr8.io/{project}?go-get=1. Only the unprefixed page answers to that path.
+const goPort = project.implementations.find((impl) => impl.language === 'go' && impl.repository);
+const goImport = locale === DEFAULT_LOCALE && goPort ? { module: goPort.package, repository: goPort.repository! } : undefined;
 
-const chipClass = 'inline-block font-mono text-xs font-semibold rounded-full px-3 py-1 bg-gray-100 text-teal-800 hover:underline';
+// A port with code has a card; a planned one is named on one line beneath them.
+const written = project.implementations.filter((impl) => impl.status !== 'planned');
+const planned = project.implementations.filter((impl) => impl.status === 'planned');
+// The planned ports' names as the locale lists them, each linked to its repository.
+const plannedParts = (() => {
+  let at = 0;
+  return new Intl.ListFormat(LOCALES[locale].intl, { type: 'conjunction' })
+    .formatToParts(planned.map((impl) => languageBySlug(impl.language).name))
+    .map((part) => (part.type === 'element' ? { text: part.value, href: planned[at++].repository } : { text: part.value }));
+})();
+
+const chipClass = 'inline-block font-mono text-xs font-semibold rounded-full px-2.5 py-0.5 bg-gray-100 text-teal-800 hover:underline whitespace-nowrap';
 const linkClass = 'font-mono text-sm font-semibold text-teal-700 hover:underline';
 ---
 
 <Layout title={title} description={description} locale={locale} path={projectPath(project)} fallback={fallback} translations={translations}>
+  {goImport && (
+    <Fragment slot="head">
+      <meta name="go-import" content={`${goImport.module} git ${goImport.repository}`} />
+      <meta name="go-source" content={`${goImport.module} ${goImport.repository} ${goImport.repository}/tree/main{/dir} ${goImport.repository}/blob/main{/dir}/{file}#L{line}`} />
+    </Fragment>
+  )}
   <div class="max-w-5xl mx-auto px-6 py-10">
 
     <!-- Breadcrumb -->
@@ -61,25 +82,34 @@ const linkClass = 'font-mono text-sm font-semibold text-teal-700 hover:underline
       <p class="text-sm font-mono text-gray-400 mb-2">{project.name}</p>
       <h1 class="text-3xl font-bold font-mono tracking-tight leading-tight mb-3">{title}</h1>
       <p class="text-lg text-gray-500 max-w-3xl">{tagline}</p>
-      <div class="flex flex-wrap items-center gap-x-2 gap-y-1.5 mt-5 text-sm text-gray-500">
-        <span class="mr-1">{strings['project.standards']}</span>
-        {project.standards.map((standard) => (
-          <a href={standard.url} rel="noopener" target="_blank" title={standard.title} class={chipClass}>{standard.id}</a>
-        ))}
+      <div class="flex flex-wrap items-center gap-x-5 gap-y-1 mt-4 text-sm text-gray-500">
         {project.license && (
-          <span class="ml-2">{strings['project.license']}: <span class="font-mono text-gray-700">{project.license}</span></span>
+          <span>{strings['project.license']}: <span class="font-mono text-gray-700">{project.license}</span></span>
         )}
         {project.hub && (
-          <a href={project.hub} rel="noopener" target="_blank" title={strings['project.hubTitle']} class="ml-2 hover:text-gray-900">{strings['project.hub']} ↗</a>
+          <a href={project.hub} rel="noopener" target="_blank" title={strings['project.hubTitle']} class="hover:text-gray-900">{strings['project.hub']} ↗</a>
         )}
       </div>
     </header>
 
+    <!-- The standards it implements -->
+    <section class="mb-10">
+      <h2 class="font-mono text-xs font-semibold uppercase tracking-widest text-teal-800 mb-3">{strings['project.standards']}</h2>
+      <ul class={`grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 items-baseline text-sm ${project.standards.length > 4 ? 'md:grid-cols-[auto_1fr_auto_1fr]' : ''}`}>
+        {project.standards.map((standard) => (
+          <li class="contents">
+            <span><a href={standard.url} rel="noopener" target="_blank" class={chipClass}>{standard.id}</a></span>
+            <span class="text-gray-600">{standard.title}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
+
     <!-- One card per programming language -->
     <section class="mb-12">
       <h2 class="font-mono text-xs font-semibold uppercase tracking-widest text-teal-800 mb-3">{strings['project.implementations']}</h2>
-      <div class="grid md:grid-cols-2 gap-4">
-        {project.implementations.map((impl) => {
+      <div class:list={['grid md:grid-cols-2 gap-4', written.length === 0 && 'hidden']}>
+        {written.map((impl) => {
           const language = languageBySlug(impl.language);
           const hasDocs = withDocs.has(`${project.slug}/${impl.language}`);
           const registry = registryUrl(impl);
@@ -94,8 +124,8 @@ const linkClass = 'font-mono text-sm font-semibold text-teal-700 hover:underline
               <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm mb-4">
                 <dt class="text-gray-400">{strings['project.package']}</dt>
                 <dd class="font-mono text-gray-700 break-all">{impl.package}</dd>
-                <dt class="text-gray-400">{strings['project.requires']}</dt>
-                <dd class="text-gray-700">{impl.requires}</dd>
+                {impl.requires && <dt class="text-gray-400">{strings['project.requires']}</dt>}
+                {impl.requires && <dd class="text-gray-700">{impl.requires}</dd>}
               </dl>
               {installSnippets(impl).map((snippet) => (
                 <div class="sample border border-gray-200 rounded-md mb-3 min-w-0">
@@ -122,6 +152,14 @@ const linkClass = 'font-mono text-sm font-semibold text-teal-700 hover:underline
           );
         })}
       </div>
+      {planned.length > 0 && (
+        <p class:list={['text-sm text-gray-500', written.length > 0 && 'mt-4']} title={strings['project.plannedTitle']}>
+          {strings['project.planned']}{' '}
+          {plannedParts.map((part) =>
+            part.href ? <a href={part.href} rel="noopener" target="_blank" class="underline hover:text-gray-900">{part.text}</a> : part.text,
+          )}.
+        </p>
+      )}
     </section>
 
     <!-- The project in prose -->

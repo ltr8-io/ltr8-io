@@ -35,7 +35,9 @@ export const GET: APIRoute = async ({ site }) => {
           ? `\`${impl.package}\` ${impl.version} on ${language.registry}`
           : impl.status === 'prerelease'
             ? `\`${impl.package}\` ${impl.version} on ${language.registry}, a prerelease`
-            : `\`${impl.package}\`, in development and not yet on ${language.registry}`;
+            : impl.status === 'planned'
+              ? `\`${impl.package}\`, to be written`
+              : `\`${impl.package}\`, in development and not yet on ${language.registry}`;
       lines.push(
         doc
           ? `- [${language.name}](${base}${rawPath(doc.entry.id)}): ${state}. Requires ${impl.requires}.`

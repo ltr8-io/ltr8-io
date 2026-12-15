@@ -14,6 +14,9 @@
  * the frontmatter, a link to a file of the repository becomes a link to that file on GitHub,
  * and where the registry names no public repository such a link becomes its text alone.
  *
+ * A planned implementation is never synced: its repository holds no code, and its README says only
+ * that. `--all` passes over it, and naming it is an error.
+ *
  * The result is `src/content/projects/{project}/en/{language}.md`. Do not edit that file: fix
  * the README, and run this again.
  */
@@ -30,7 +33,8 @@ const repos = process.env.LTR8_REPOS ? resolve(process.env.LTR8_REPOS) : resolve
 const args = process.argv.slice(2);
 if (args[0] === '--all') {
   for (const project of PROJECTS.filter((p) => p.stage === 'published')) {
-    for (const impl of project.implementations) {
+    // A planned port's repository holds only its licence and rules, and its README says so.
+    for (const impl of project.implementations.filter((i) => i.status !== 'planned')) {
       try {
         sync(project.slug, impl.language, 'HEAD');
       } catch (error) {
@@ -49,6 +53,7 @@ function sync(projectSlug, language, ref) {
   const project = PROJECTS.find((p) => p.slug === projectSlug);
   const impl = project?.implementations.find((i) => i.language === language);
   if (!project || !impl) throw new Error(`the registry has no ${projectSlug}/${language}`);
+  if (impl.status === 'planned') throw new Error(`${projectSlug}/${language} is planned: it has no README to publish`);
 
   const repository = `${project.name}-${language}`;
   const dir = join(repos, repository);
@@ -73,7 +78,8 @@ function sync(projectSlug, language, ref) {
     `description: ${JSON.stringify(firstParagraph(body))}`,
     'source:',
     `  repository: ${repository}`,
-    `  ref: ${described}`,
+    // Quoted: an abbreviated hash may be all digits, which YAML would read as a number.
+    `  ref: ${JSON.stringify(described)}`,
     '  path: README.md',
     '---',
     '',

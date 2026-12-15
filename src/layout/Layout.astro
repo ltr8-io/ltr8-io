@@ -43,6 +43,7 @@ const to = (p: string) => localePath(locale, p);
       noindex={noindex}
     />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <slot name="head" />
   </head>
   <body class="bg-white text-gray-900 min-h-screen flex flex-col">
     <header class="border-b border-gray-200">
@@ -53,8 +54,8 @@ const to = (p: string) => localePath(locale, p);
         <nav class="flex flex-wrap items-center gap-x-5 gap-y-1 sm:gap-6 text-sm text-gray-600">
           <a href={`${to('/')}#libraries`} class="hover:text-gray-900">{strings['nav.projects']}</a>
           <a href={`${to('/')}#languages`} class="hover:text-gray-900">{strings['nav.languages']}</a>
-          <a href="https://tson.io" rel="noopener" target="_blank" class="hover:text-gray-900">TSON</a>
           <a href="https://github.com/ltr8-io" rel="noopener" target="_blank" class="hover:text-gray-900">GitHub</a>
+          <a href="https://tson.io" rel="noopener" target="_blank" class="hover:text-gray-900">TSON</a>
         </nav>
       </div>
     </header>

@@ -53,7 +53,7 @@ function validate() {
       if (isPublished(impl) !== Boolean(impl.version)) {
         throw new Error(`registry: ${at} must have a version exactly when it is released or a prerelease`);
       }
-      if (project.stage === 'published' && !impl.requires) {
+      if (project.stage === 'published' && impl.status !== 'planned' && !impl.requires) {
         throw new Error(`registry: ${at} must say what it requires`);
       }
     }

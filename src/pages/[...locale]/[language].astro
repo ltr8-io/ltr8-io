@@ -39,6 +39,12 @@ const rows = await Promise.all(
     hasDocs: withDocs.has(`${project.slug}/${impl.language}`),
   })),
 );
+// Every library has a row in the index; one with code in this language also has a card.
+const written = rows.filter(({ impl }) => impl.status !== 'planned');
+const citeShort = (standards: { id: string }[]) =>
+  standards.length > 3
+    ? `${standards.slice(0, 2).map((s) => s.id).join(' · ')} · +${standards.length - 2}`
+    : standards.map((s) => s.id).join(' · ');
 const linkClass = 'font-mono text-sm font-semibold text-teal-700 hover:underline';
 ---
 
@@ -60,15 +66,47 @@ const linkClass = 'font-mono text-sm font-semibold text-teal-700 hover:underline
     <header class="mb-8">
       <p class="text-sm font-mono text-gray-400 mb-2">{language.registry}</p>
       <h1 class="text-3xl font-bold font-mono tracking-tight leading-tight mb-3">{strings['language.title'](language.name)}</h1>
-      <p class="text-lg text-gray-500 max-w-3xl">{strings['language.body'](language.registry)}</p>
+      <p class="text-lg text-gray-500 max-w-3xl">
+        {rows.some(({ impl }) => impl.version) ? strings['language.body'](language.registry) : strings['language.unpublished'](language.registry)}
+      </p>
     </header>
 
     {rows.length === 0 && <p class="text-gray-500">{strings['language.none']}</p>}
 
-    {rows.map(({ project, impl, overview, hasDocs }) => {
+    <!-- Index: every library, in this language -->
+    {rows.length > 0 && (
+      <div class="table-scroll border border-gray-200 rounded-md mb-10">
+        <table class="w-full text-sm">
+          <thead>
+            <tr class="border-b border-gray-200 bg-gray-50 text-left font-mono text-xs uppercase tracking-widest text-gray-500">
+              <th scope="col" class="px-4 py-3 font-semibold">{strings['language.index.library']}</th>
+              <th scope="col" class="px-4 py-3 font-semibold">{strings['language.index.standards']}</th>
+              <th scope="col" class="px-4 py-3 font-semibold">{strings['language.index.package']}</th>
+              <th scope="col" class="px-4 py-3 font-semibold">{strings['language.index.status']}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map(({ project, impl, overview, hasDocs }) => (
+              <tr class="border-b border-gray-200 last:border-b-0 align-baseline">
+                <th scope="row" class="px-4 py-3 text-left font-normal">
+                  <a href={impl.status === 'planned' ? to(projectPath(project)) : `#${project.slug}`} class="font-semibold hover:underline">{overview.title}</a>
+                </th>
+                <td class="px-4 py-3 text-xs text-gray-500">{citeShort(project.standards)}</td>
+                <td class="px-4 py-3 font-mono text-xs text-gray-700 break-all">{impl.package}</td>
+                <td class="px-4 py-3">
+                  <StatusChip impl={impl} locale={locale} href={hasDocs ? to(implementationPath(project, impl.language)) : undefined} />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    )}
+
+    {written.map(({ project, impl, overview, hasDocs }) => {
       const registry = registryUrl(impl);
       return (
-        <div class="grid md:grid-cols-[5fr_7fr] gap-5 md:gap-8 py-7 border-t border-gray-200 last:border-b">
+        <div id={project.slug} class="grid md:grid-cols-[5fr_7fr] gap-5 md:gap-8 py-7 border-t border-gray-200 last:border-b scroll-mt-6">
           <div>
             <div class="mb-2"><StatusChip impl={impl} locale={locale} /></div>
             <h2 class="text-lg font-semibold mb-0.5">
@@ -76,7 +114,8 @@ const linkClass = 'font-mono text-sm font-semibold text-teal-700 hover:underline
             </h2>
             <p class="font-mono text-xs text-gray-500 mb-2 break-all">{impl.package}</p>
             <p class="text-sm text-gray-500 max-w-md">{overview.tagline}</p>
-            <p class="text-xs text-gray-400 mt-2">{impl.requires}</p>
+            <p class="text-xs text-gray-400 mt-2">{project.standards.map((s) => s.id).join(' · ')}</p>
+            <p class="text-xs text-gray-400 mt-1">{impl.requires}</p>
             <div class="flex flex-wrap items-center gap-x-5 gap-y-1 pt-3">
               {hasDocs ? (
                 <a href={to(implementationPath(project, impl.language))} class={linkClass}>{strings['project.docs']}</a>

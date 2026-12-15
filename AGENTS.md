@@ -1,9 +1,14 @@
 # LTR8.IO — Website
 
-ltr8.io is the home of the ltr8 libraries and their documentation: small, dependency-free
-implementations of published standards, each in more than one programming language. Today that is
-**ltr8-iregex** (I-Regexp, RFC 9485) and **ltr8-unicode-identifier** (UAX #31, UAX #15, UTS #39);
-TSON's own implementations join when they are published. `README.md` has the background.
+ltr8.io is the home of the ltr8 libraries and their documentation: small implementations of
+published standards, which depend on nothing outside the family except where a language lacks what a
+library needs: in Rust, a crate for a value the language has no type for, and for
+ltr8-unicode-identifier, a normalization package in Go and in Rust. Each is written in Java,
+TypeScript, Python, Go and Rust, or to be. There are ten: **ltr8-iregex** and
+**ltr8-unicode-identifier**, released; **ltr8-uuid**, **ltr8-bytes**, **ltr8-datetime**,
+**ltr8-http**, **ltr8-internet**, **ltr8-number**, **ltr8-jsonpointer** and **ltr8-unicode-units**,
+the base the others are to count text by, in development. TSON's own implementations join when they
+are published. `README.md` has the table, and `../ltr8-io-standards` manages the family.
 
 The site is built like its sibling, `../tson-io`: Astro, Tailwind, static output on Cloudflare,
 the same layout and type. A pattern that is missing here is usually worth copying from there.
@@ -79,11 +84,19 @@ as tson-io keeps revisions. A version starts with a digit, so it cannot collide 
 it belongs in an overview or in the dictionary.
 
 **An implementation's status** is `released` (a version is on the package registry, and `version`
-names it), `prerelease` (only a prerelease is there: `version` names it, the chip is amber, and
-the install line asks for exactly that version), `development` (code exists, nothing published)
-or `planned`. The install lines, the
-registry links and the home page's matrix all derive from it. Leave `repository` out while a
-repository is private: every link to it is then omitted, here and in the synced README.
+names it), `prerelease` (only a prerelease is there: `version` names it, the chip is amber, and the
+install line asks for exactly that version), `development` (being written, nothing published: its
+code is on the repository's `main`, or still on a branch before its first implementation merges) or
+`planned` (named, and not begun). A planned port needs no `requires`, and is named on its project's
+page in one line rather than a card. A port's README is synced only once its `main` holds code:
+before that it is the repository's placeholder, and the port has a card and no page. The install
+lines, the registry links and the home page's matrix all derive from the status. Leave `repository`
+out while a repository is private: every link to it is then omitted, here and in the synced README.
+
+**A Go port's module path is `ltr8.io/{project}`**, not its GitHub path. The go command resolves
+it by fetching `https://ltr8.io/{project}?go-get=1` and reading the `go-import` tag that the
+project's page writes for its Go implementation, so that page must keep serving the tag at that
+address once a Go version is tagged. A Go port is tagged only after a deploy that serves its tag.
 
 **A project's `hub`** is its own repository, `ltr8-{project}` with no language suffix, which no
 port owns: its issues, its conformance suite and the account across the ports. The project's page
@@ -94,8 +107,9 @@ reference, and the site says the ports are compared, never that one follows anot
 **An implementation has a page when it has a document.** An entry in the registry alone gives it
 a cell in the matrix and a card on its project's page, and no page of its own.
 
-**A project is `published` or `upcoming`.** An upcoming one (TSON) is a row on the home page
-pointing at its `home`, with no pages here.
+**A project is `published` or `upcoming`.** An upcoming one is a row on the home page pointing at
+its `home`, with no pages here. None is listed now: TSON was one, and was taken out of the
+registry until it is nearer; it comes back as an entry with `stage: 'upcoming'`.
 
 ## Implementation documentation comes from the README
 
@@ -108,9 +122,11 @@ node scripts/sync-readme.mjs iregex java v1.0.1     # at a tag
 node scripts/sync-readme.mjs --all
 ```
 
-The script reads through git, so uncommitted edits in the library are never published. It takes
-the first heading as the title, turns links to the repository's files into GitHub links (or plain
-text, where the registry names no public repository), and records the commit in `source.ref`.
+The script reads through git, so uncommitted edits in the library are never published, and nor
+are commits not yet fetched: a stale clone publishes a stale README. `LTR8_REPOS` points it at
+another directory of clones. It takes the first heading as the title, turns links to the
+repository's files into GitHub links (or plain text, where the registry names no public
+repository), and records the commit in `source.ref`.
 **Do not edit `{language}.md` under `en/`**: fix the README and sync again.
 
 The overviews are written here, by hand. Each states what every implementation of the project

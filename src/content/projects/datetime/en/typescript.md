@@ -1,0 +1,174 @@
+---
+title: "@ltr8/datetime"
+description: "@ltr8/datetime is a TypeScript library for the dates and times of RFC 3339, and for the durations and periods cut from its Appendix A as XML Schema 1.1 Part 2 cuts ISO 8601's duration."
+source:
+  repository: ltr8-datetime-typescript
+  ref: "257fe56"
+  path: README.md
+---
+
+`@ltr8/datetime` is a TypeScript library for the dates and times of
+[RFC 3339](https://www.rfc-editor.org/rfc/rfc3339), and for the durations and periods cut from its
+Appendix A as [XML Schema 1.1 Part 2](https://www.w3.org/TR/xmlschema11-2/) cuts ISO 8601's
+duration.
+
+What it reads is short text: a date, `2026-01-31`; a time of day with its offset, `10:15:30Z`;
+the two joined as a date-time, `2026-01-31T10:15:30+05:30`; and a span, `PT1H30M` or `P1Y6M`. A
+duration is a number of seconds and a period a number of months, because a month has no fixed
+number of seconds.
+
+It is the TypeScript port of the ltr8-datetime project, one library in several languages, whose
+hub is [ltr8-io/ltr8-datetime](https://github.com/ltr8-io/ltr8-datetime). The documentation of the
+ltr8 libraries is published at https://ltr8.io.
+
+Nothing is released yet.
+
+## Use
+
+```ts
+import {
+  compareDateTimes,
+  dateParser,
+  dateRefusal,
+  dateTimeInstant,
+  dateTimeText,
+  durationText,
+  isValidTime,
+  parseDate,
+  parseDateTime,
+  parseDuration,
+  parsePeriod,
+  parseTime,
+  tryParseDate,
+} from '@ltr8/datetime';
+
+parseDate('2026-01-31'); // { year: 2026, month: 1, day: 31 }
+tryParseDate('2026-1-31'); // undefined
+dateRefusal('2026-02-30'); // { reason: 'DAY', index: 8, detail: 'has day 30, outside 01 to 28 in 2026-02' }
+isValidTime('10:15:30'); // false: a time has an offset
+
+const at = parseDateTime('2026-01-31t10:15:30.500+05:30');
+dateTimeText(at); // '2026-01-31T10:15:30.5+05:30'
+dateTimeInstant(at).epochMilliseconds; // 1769834730500
+compareDateTimes(at, parseDateTime('2026-01-31T04:45:30.5Z')); // 0: one instant
+
+parseDuration('PT1H30M'); // { nanoseconds: 5400000000000n }
+durationText(parseDuration('P1DT90M')); // 'PT25H30M'
+parsePeriod('P1Y6M'); // { months: 18 }
+```
+
+Each of the five formats is read and written by functions of the same names: `parse`, `tryParse`
+and `isValid` before the format's name, and `Refusal`, `Text`, `Parser` and `OptionViolations`
+after it. A read takes a string, or the octets of one as a `Uint8Array`.
+
+| Format      | Value            | What it holds                                                      |
+| ----------- | ---------------- | ------------------------------------------------------------------ |
+| a date      | `PlainDate`      | year, month, day                                                   |
+| a time      | `OffsetTime`     | hour to nanosecond, and the offset in minutes                      |
+| a date-time | `OffsetDateTime` | a date and a time                                                  |
+| a duration  | `Duration`       | a signed count of nanoseconds, a `bigint`: an exact length of time |
+| a period    | `Period`         | a signed count of months, which have no fixed length               |
+
+A value is frozen plain data. A time keeps its offset as it is written, and `-00:00`, the offset
+RFC 3339 gives a time whose local offset is unknown, reads with `unknownOffset: true` and is
+written back so. Nothing reads a clock or a time zone, and nothing adds a span to a date.
+
+A parser holds a value to bounds, to a number of fraction digits, or to a step:
+
+```ts
+const from2026 = dateParser({ min: parseDate('2026-01-01') });
+from2026.isValid('2026-01-31'); // true
+from2026.refusal('2025-12-31'); // { constraint: 'MIN', date: { year: 2025, month: 12, day: 31 } }
+```
+
+### How long a text may be
+
+A date, a time and a date-time are as long as their form is. The text of a span has a limit, since a
+number in it takes any count of leading zeros:
+
+| What is read | Default | At most | Counted in                               |
+| ------------ | ------- | ------- | ---------------------------------------- |
+| A duration   | 64      | 512     | UTF-8 bytes of the text as it is written |
+| A period     | 64      | 512     | UTF-8 bytes of the text as it is written |
+
+The limits are this library's and no standard's. Every value read has a text of 27 bytes or fewer. A
+parser takes a longer text:
+
+```ts
+import { durationParser, durationRefusal } from '@ltr8/datetime';
+
+const long = `PT${'0'.repeat(99)}5S`;
+durationRefusal(long); // { constraint: 'MAX_LENGTH' }
+const parser = durationParser({ maxLength: 256 });
+parser.parse(long); // { nanoseconds: 5000000000n }
+```
+
+A text longer than the greatest limit is for a reader of one's own.
+
+A text past the limit is refused before any of it is read, so it may be a span or not. It is refused
+for the constraint `MAX_LENGTH`: a `DurationConstraintError` or a `PeriodConstraintError` with no
+value, whose message says `is longer than maxLength, 64 UTF-8 bytes`. A refusal tells it from a
+malformed text: `'constraint' in refusal`. `minLength` is optional, and refuses a shorter text as
+`MIN_LENGTH`. Only a text that is read is limited, and never one that is written.
+
+## What it refuses
+
+The strict form and nothing wider: a date-time has a `T` and an offset, a field has its full width,
+and a day is one its month has in its year. A fraction finer than a nanosecond is refused, and so
+is second `60`, a leap second, which RFC 3339 admits and no value here holds.
+
+| Error                                                               | When                                                        | Carries                                    |
+| ------------------------------------------------------------------- | ----------------------------------------------------------- | ------------------------------------------ |
+| `DateTimeSyntaxError`, `SpanSyntaxError`, each a `SyntaxError`      | the text is not of the form                                 | `reason`, `index`                          |
+| `DateConstraintError` and one for each other format, a `RangeError` | an option refuses the value, or the length of a span's text | `constraint`, and the value if it was read |
+| `DateTimeTextError`, `SpanTextError`, each a `RangeError`           | a value made by the caller has no text, as year 10000       | `reason`                                   |
+
+An `index` counts UTF-16 units of a string and octets of a `Uint8Array`. `dateRefusal` and its
+like answer the same as frozen data and make no error, and `tryParse` and `isValid` throw nothing,
+with one exception. The octets of a date, a time or a date-time are read through a string, so a
+`Uint8Array` longer than the longest string the host holds, some 500 million octets in V8, throws the
+host's `RangeError` from every read of one. A span's are refused for their length first.
+
+## Requirements
+
+- Node 24 or later, or a current browser. The library uses no Node built-in and no DOM API.
+- No dependencies.
+- ESM and CommonJS builds, with type declarations for each.
+
+## Building
+
+```
+./scripts/fetch-references.sh    # the conformance suite the tests read, from the hub
+npm ci
+npm run typecheck
+npm run lint
+npm run format:check
+npm test
+npm run build            # tsup: ESM, CommonJS and declarations into dist/
+npm run check:package    # publint and are-the-types-wrong over the packed archive
+npm run smoke            # packs, installs into a throwaway project, imports it both ways
+```
+
+## Issues and contributions
+
+Every port of the project answers the same questions, and the same version number means the same
+answers in each, but for the
+[differences the hub lists](https://github.com/ltr8-io/ltr8-datetime/blob/main/docs/differences.md).
+
+A problem with this library, or with the project, is reported at the hub's
+[issues](https://github.com/ltr8-io/ltr8-datetime/issues), whichever port it concerns. Pull
+requests are not accepted here: the ports must answer alike, so a change is made by the project
+across every port at once, from an issue at the hub, which a pull request to one port cannot do.
+The hub's [CONTRIBUTING.md](https://github.com/ltr8-io/ltr8-datetime/blob/main/CONTRIBUTING.md)
+gives the policy in full.
+
+## Origin
+
+`@ltr8/datetime` is written for [TSON](https://tson.io) (Typed Schema Object Notation), whose
+values include dates, times and spans. It knows nothing of TSON and is useful without it.
+
+## Licence
+
+Copyright (c) 2026, [Litterat Pty Ltd](https://litterat.io).
+
+Apache License 2.0; see [LICENSE](https://github.com/ltr8-io/ltr8-datetime-typescript/blob/main/LICENSE).
