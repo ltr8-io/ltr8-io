@@ -11,12 +11,18 @@ import {
   languagePath,
   projectBySlug,
   projectPath,
+  publishedProjects,
   registryUrl,
 } from '../../../lib/site';
 
-// An implementation has a page when it has documentation; the registry alone does not make one.
+// Every implementation in the registry has a page, so the URL its README links to is served before
+// the README is synced. Until then the page is a placeholder: not indexed, and not in the sitemap.
 export async function getStaticPaths() {
-  const pages = [...(await documented())].map((key) => key.split('/'));
+  const pages = publishedProjects.flatMap((project) => project.implementations.map((impl) => [project.slug, impl.language]));
+  const withDocs = await documented();
+  for (const key of withDocs) {
+    if (!pages.some((page) => page.join('/') === key)) throw new Error(`${key} has documentation and no entry in the registry`);
+  }
   return localeStaticPaths().flatMap(({ params, props }) =>
     pages.map(([project, language]) => ({
       params: { ...params, project, language },
@@ -31,18 +37,20 @@ const to = (path: string) => localePath(locale, path);
 
 const project = projectBySlug(Astro.params.project);
 const language = languageBySlug(Astro.params.language);
-const impl = implementationOf(project, language.slug);
-if (!impl) throw new Error(`${project.slug}/${language.slug} has documentation and no entry in the registry`);
+const impl = implementationOf(project, language.slug)!;
 
-const { entry, fallback } = (await docFor(project.slug, language.slug, locale))!;
+const doc = await docFor(project.slug, language.slug, locale);
+const entry = doc?.entry;
+const fallback = doc?.fallback ?? false;
 const projectTitle = (await overviewFor(project.slug, locale)).entry.data.title;
-const { Content, headings } = await render(entry);
-const sections = headings.filter((h) => h.depth === 2);
+const rendered = entry ? await render(entry) : undefined;
+const Content = rendered?.Content;
+const sections = (rendered?.headings ?? []).filter((h) => h.depth === 2);
 
 const title = strings['impl.title'](projectTitle, language.name);
 const path = implementationPath(project, language.slug);
 const registry = registryUrl(impl);
-const translations = await translationsOf(project.slug, language.slug);
+const translations = entry ? await translationsOf(project.slug, language.slug) : undefined;
 const withDocs = await documented();
 const siblings = project.implementations.filter(
   (other) => other.language !== language.slug && withDocs.has(`${project.slug}/${other.language}`),
@@ -50,7 +58,16 @@ const siblings = project.implementations.filter(
 const metaLink = 'hover:text-gray-900';
 ---
 
-<Layout title={title} description={entry.data.description} type="article" locale={locale} path={path} fallback={fallback} translations={translations}>
+<Layout
+  title={title}
+  description={entry?.data.description ?? strings['impl.description'](impl.package, language.name)}
+  type="article"
+  locale={locale}
+  path={path}
+  fallback={fallback}
+  translations={translations}
+  noindex={!entry}
+>
   <div class="max-w-5xl mx-auto px-6 py-10 lg:grid lg:grid-cols-[minmax(0,1fr)_13rem] lg:gap-12">
     <div class="min-w-0">
 
@@ -82,7 +99,7 @@ const metaLink = 'hover:text-gray-900';
           {impl.repository && (
             <a href={impl.repository} rel="noopener" target="_blank" class={metaLink}>{strings['project.repository']} ↗</a>
           )}
-          <a href={rawPath(entry.id)} class={`${metaLink} font-mono`}>{strings['impl.raw']}</a>
+          {entry && <a href={rawPath(entry.id)} class={`${metaLink} font-mono`}>{strings['impl.raw']}</a>}
         </div>
         {siblings.length > 0 && (
           <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5 mt-4 text-sm text-gray-500">
@@ -97,18 +114,30 @@ const metaLink = 'hover:text-gray-900';
         )}
       </header>
 
-      {impl.status !== 'released' && (
+      {entry && impl.status !== 'released' && (
         <p class="text-sm text-amber-900 bg-amber-50 border border-amber-200 rounded-md px-4 py-3 mb-8">
           {impl.status === 'prerelease' ? strings['impl.prerelease'] : strings['impl.unreleased']}
         </p>
       )}
 
-      <!-- Content -->
-      <article class="prose prose-gray max-w-none">
-        <Content />
-      </article>
+      <!-- Content, or until the README is synced, where to look instead -->
+      {Content ? (
+        <article class="prose prose-gray max-w-none">
+          <Content />
+        </article>
+      ) : (
+        <div class="border border-gray-200 rounded-md px-5 py-4 text-sm text-gray-600">
+          <p class="mb-3">{impl.status === 'planned' ? strings['impl.placeholder.planned'] : strings['impl.placeholder']}</p>
+          <div class="flex flex-wrap items-center gap-x-5 gap-y-1">
+            <a href={to(projectPath(project))} class="font-mono text-sm font-semibold text-teal-700 hover:underline">{projectTitle} →</a>
+            {project.hub && (
+              <a href={project.hub} rel="noopener" target="_blank" class={metaLink}>{strings['project.hub']} ↗</a>
+            )}
+          </div>
+        </div>
+      )}
 
-      {entry.data.source && (
+      {entry?.data.source && (
         <p class="text-xs text-gray-400 mt-12 pt-6 border-t border-gray-200">
           {strings['impl.source'](entry.data.source.ref)}
         </p>
@@ -118,8 +147,8 @@ const metaLink = 'hover:text-gray-900';
     <!-- On this page -->
     <aside class="hidden lg:block">
       <nav class="sticky top-8 text-sm" aria-label={strings['impl.onThisPage']}>
-        <div class="font-mono text-xs font-semibold uppercase tracking-widest text-gray-400 mb-3">{strings['impl.onThisPage']}</div>
-        <ul class="grid gap-2 border-l border-gray-200">
+        {sections.length > 0 && <div class="font-mono text-xs font-semibold uppercase tracking-widest text-gray-400 mb-3">{strings['impl.onThisPage']}</div>}
+        <ul class:list={['grid gap-2 border-l border-gray-200', sections.length === 0 && 'hidden']}>
           {sections.map((heading) => (
             <li>
               <a href={`#${heading.slug}`} class="block pl-4 -ml-px border-l border-transparent text-gray-500 hover:text-gray-900 hover:border-gray-400">

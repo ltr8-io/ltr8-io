@@ -38,7 +38,7 @@ export async function translationsOf(project: string, name: string): Promise<str
     .map(([, locale]) => locale);
 }
 
-/** `{project}/{language}` of every implementation that has documentation, which is what gives it a page. */
+/** `{project}/{language}` of every implementation that has documentation; any other has a placeholder page. */
 export async function documented(): Promise<Set<string>> {
   const docs = await getCollection('docs');
   return new Set(

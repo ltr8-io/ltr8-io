@@ -128,8 +128,9 @@ The other formats are named alike: `Times`, `DateTimes`, `Durations` and `Period
 in Python, `ParseOffsetTime` to `ParsePeriod` in Go, which writes a date-time and a duration with
 `DateTimeText` and `DurationText`, and `OffsetTime::parse` and its like in Rust.
 
-A few differences are on purpose, and the hub lists each for the Java, the TypeScript and the Rust.
-The Python and the Go state theirs in their own documents, and the hub does not list them yet.
+A few differences are on purpose, and the hub
+[lists each](https://github.com/ltr8-io/ltr8-datetime/blob/main/docs/differences.md), for every
+port.
 
 - **An offset past `±18:00`, in Java.** The JDK's `OffsetTime` and `OffsetDateTime` hold an offset
   to `±18:00` alone, where RFC 3339 writes one to `±23:59`. The Java port reads `10:00:00+19:00` as

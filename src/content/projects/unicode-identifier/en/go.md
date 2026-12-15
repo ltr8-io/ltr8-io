@@ -3,7 +3,7 @@ title: "ltr8-unicode-identifier-go"
 description: "identifier is a Go package that answers what an identifier is, and whether two look alike. It has the identifier properties of UAX #31, the normalization forms of UAX #15, and the profiles, skeletons, restriction levels and collisions of UTS #39. It reads an identifier with a parser, and tells a caller why and where a text is refused."
 source:
   repository: ltr8-unicode-identifier-go
-  ref: "7784ab3"
+  ref: "1be76a3"
   path: README.md
 ---
 
@@ -18,7 +18,7 @@ hub is [ltr8-io/ltr8-unicode-identifier](https://github.com/ltr8-io/ltr8-unicode
 documentation of the ltr8 libraries is published at https://ltr8.io. Nothing is released.
 
 ```go
-import identifier "github.com/ltr8-io/ltr8-unicode-identifier-go"
+import identifier "ltr8.io/unicode-identifier"
 ```
 
 ## Use

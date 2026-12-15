@@ -3,7 +3,7 @@ title: "ltr8-datetime-go"
 description: "datetime is a Go package that reads and writes a date, a time with its offset, a date-time, a duration and a period, strictly, as RFC 3339 and XML Schema 1.1 Part 2 have them. It tells a caller why and where a text is refused, writes one text for a value, and holds a read of a duration or a period to a length and a value to bounds."
 source:
   repository: ltr8-datetime-go
-  ref: "ef26de2"
+  ref: "c57d337"
   path: README.md
 ---
 
@@ -54,10 +54,10 @@ Nothing is released yet.
 
 ## Use
 
-The package's name is `datetime`, and its import path ends in `ltr8-datetime-go`:
+The package's name is `datetime`, the last element of its import path:
 
 ```
-import datetime "github.com/ltr8-io/ltr8-datetime-go"
+import datetime "ltr8.io/datetime"
 ```
 
 A read gives a value and an error, and beside an error the value is the zero one: the zero `Date`,

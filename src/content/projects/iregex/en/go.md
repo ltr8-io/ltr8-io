@@ -3,7 +3,7 @@ title: "ltr8-iregex-go"
 description: "iregex is a Go implementation of I-Regexp, the interoperable regular expression format of RFC 9485. It parses a pattern against the RFC's grammar and tests whether a whole string matches it."
 source:
   repository: ltr8-iregex-go
-  ref: "5e65860"
+  ref: "78aaab1"
   path: README.md
 ---
 
@@ -33,10 +33,10 @@ Nothing is released yet.
 
 Go 1.26 or later, and nothing else: the package uses the standard library alone.
 
-The package's name is `iregex`, and its import path ends in another, so the import names it:
+The package's name is `iregex`, the last element of its import path:
 
 ```go
-import iregex "github.com/ltr8-io/ltr8-iregex-go"
+import iregex "ltr8.io/iregex"
 ```
 
 ## A first look

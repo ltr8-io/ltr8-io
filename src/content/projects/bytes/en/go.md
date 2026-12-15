@@ -3,7 +3,7 @@ title: "ltr8-bytes-go"
 description: "octets is a Go package that reads and writes the base encodings of RFC 4648: base64, base64url, base32 and base16, four of the five encodings that the RFC defines: base32hex of its section 7 is not read. It reads strictly, as the RFC's section 3.3 requires, tells a caller why and where a text is refused, and refuses a text of more octets than a limit allows before it reads any of it."
 source:
   repository: ltr8-bytes-go
-  ref: "87a4ddb"
+  ref: "3a2f00e"
   path: README.md
 ---
 
@@ -28,7 +28,7 @@ The package's name is `octets`, and its import path ends in another, so the impo
 standard library's `bytes` is a package callers import too, which is why this one is not named so:
 
 ```
-import octets "github.com/ltr8-io/ltr8-bytes-go"
+import octets "ltr8.io/bytes"
 ```
 
 An `Encoding` is one of `Base64`, `Base64URL`, `Base32` and `Base16`, and `Encodings()` lists them

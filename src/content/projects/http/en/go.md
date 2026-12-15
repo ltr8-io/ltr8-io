@@ -3,7 +3,7 @@ title: "ltr8-http-go"
 description: "httpfield is a Go package that reads the media type of an HTTP field, as RFC 9110 section 8.3.1 writes it, with the names of RFC 6838 section 4.2 and the structured syntax suffix of RFC 6839: application/ld+json; charset=utf-8. It reads a text strictly, tells a caller why and where a text is refused, writes one canonical text for a media type, and holds a read to a length and to options."
 source:
   repository: ltr8-http-go
-  ref: "d74b5a5"
+  ref: "395bb80"
   path: README.md
 ---
 
@@ -28,12 +28,12 @@ Nothing is released yet.
 
 ## Use
 
-The package's name is `httpfield`, and its import path ends in `ltr8-http-go`, so the import names
-it. The name is not `http`, since a caller imports `net/http` too, and each name in the package says
+The package's name is `httpfield`, and its import path ends in `http`, so the import names it. The
+name is not `http`, since a caller imports `net/http` too, and each name in the package says
 `MediaType`, since the fields of other kinds are to join it:
 
 ```
-import httpfield "github.com/ltr8-io/ltr8-http-go"
+import httpfield "ltr8.io/http"
 ```
 
 A read gives a `MediaType` and an error. Beside an error the value is the zero `MediaType`, which is

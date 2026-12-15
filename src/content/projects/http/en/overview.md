@@ -105,7 +105,8 @@ read.
 
 ## Where the implementations differ
 
-The contract is the same; its spelling follows the language.
+The contract is the same; its spelling follows the language. The hub
+[lists every difference](https://github.com/ltr8-io/ltr8-http/blob/main/docs/differences.md).
 
 | | Java | TypeScript | Python | Go | Rust |
 | --- | --- | --- | --- | --- | --- |

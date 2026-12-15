@@ -89,7 +89,7 @@ install line asks for exactly that version), `development` (being written, nothi
 code is on the repository's `main`, or still on a branch before its first implementation merges) or
 `planned` (named, and not begun). A planned port needs no `requires`, and is named on its project's
 page in one line rather than a card. A port's README is synced only once its `main` holds code:
-before that it is the repository's placeholder, and the port has a card and no page. The install
+before that it is the repository's placeholder, and the port's page is one too. The install
 lines, the registry links and the home page's matrix all derive from the status. Leave `repository`
 out while a repository is private: every link to it is then omitted, here and in the synced README.
 
@@ -104,8 +104,10 @@ and `/llms.txt` link to it. Its README is the authority on what every port does 
 ports stand, so an overview here must not contradict it; neither hub names one port as the
 reference, and the site says the ports are compared, never that one follows another.
 
-**An implementation has a page when it has a document.** An entry in the registry alone gives it
-a cell in the matrix and a card on its project's page, and no page of its own.
+**Every implementation in the registry has a page**, because its README links to
+`ltr8.io/{project}/{language}` before the README is synced. Until it has a document the page is a
+placeholder that points at the project and its hub: it is not indexed, it is not in the sitemap,
+and neither the matrix nor the project's cards link to it.
 
 **A project is `published` or `upcoming`.** An upcoming one is a row on the home page pointing at
 its `home`, with no pages here. None is listed now: TSON was one, and was taken out of the

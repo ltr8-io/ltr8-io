@@ -3,7 +3,7 @@ title: "ltr8-number-go"
 description: "number is a Go package that reads a number's text in full, against a grammar the caller sets, and gives the number's form as written and its exact value. The grammar's plainest setting reads exactly the number of RFC 8259, JSON's. Its wider settings read forms other standards define: the hexadecimal floating constant of C99, ISO/IEC 9899:1999 (WG14), which IEEE 754-2019 names for a hexadecimal significand, and the special values .nan and .inf of the core schema of YAML 1.2.2."
 source:
   repository: ltr8-number-go
-  ref: "657efd1"
+  ref: "3ca265b"
   path: README.md
 ---
 
@@ -24,10 +24,10 @@ Nothing is released yet.
 
 ## Use
 
-The package's name is `number`, and its import path ends in another, so the import names it:
+The package's name is `number`, the last element of its import path:
 
 ```
-import number "github.com/ltr8-io/ltr8-number-go"
+import number "ltr8.io/number"
 ```
 
 The zero `Parser` reads JSON's numbers:

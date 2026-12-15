@@ -127,11 +127,13 @@ The questions are the same; their spelling follows the language.
 The Java and the TypeScript answer alike over every code point and the texts compared, on runtimes
 of Unicode 15.0 to 18.0, but for the rows on `Script_Extensions` and on the joiners. The Rust is
 compared on runtimes of 18.0 alone, since its tables are of 18.0, and answers as the two do there
-but for the texts that hold a lone surrogate, which no Rust `str` holds, and the
-`Script_Extensions` the TypeScript answers otherwise. The Python and the Go keep apart the two
-halves of a surrogate pair that a form or a skeleton brings together, where the Java and the
-TypeScript join them into one character. A parser is on every implementation's `main`, and no
-release holds one yet. The hub lists
+but for the texts that hold a lone surrogate, which no Rust `str` holds, and the `Script_Extensions`
+the TypeScript answers otherwise. The Go is compared on a runtime of 17.0, and the Python on
+runtimes of 16.0 and 17.0. They answer as the Java and the TypeScript do but for three things: they
+keep apart the two halves of a surrogate pair that a form or a skeleton brings together, where the
+Java and the TypeScript join them into one character; the Go reads a greatest length of 0 as the
+default; and `Script_Extensions` under a forced version. A parser is on every implementation's
+`main`, and no release holds one yet. The hub lists
 [where the implementations differ on purpose](https://github.com/ltr8-io/ltr8-unicode-identifier/blob/main/docs/differences.md),
 and why.
 

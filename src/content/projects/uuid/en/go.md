@@ -3,7 +3,7 @@ title: "ltr8-uuid-go"
 description: "uuids is a Go package that reads, writes and inspects a UUID, the Universally Unique Identifier of RFC 9562: a value of 128 bits, written as 32 hexadecimal digits in five groups. It reads the one text of the RFC strictly, tells a caller why and where a text is refused, answers the variant, the version and the time of a UUID, and holds a parser to the variants and versions a caller lists. It makes no UUID: it has no clock, no source of randomness and no hash."
 source:
   repository: ltr8-uuid-go
-  ref: "26e888c"
+  ref: "96bcd8b"
   path: README.md
 ---
 
@@ -29,7 +29,7 @@ Nothing is released yet.
 The package's name is `uuids`, and its import path ends in another, so the import names it:
 
 ```
-import uuids "github.com/ltr8-io/ltr8-uuid-go"
+import uuids "ltr8.io/uuid"
 ```
 
 A read gives the standard library's UUID and an error. Beside an error the UUID is the zero value:

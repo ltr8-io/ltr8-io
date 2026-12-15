@@ -214,7 +214,9 @@ Some differences are deliberate, and a user may notice them:
 The Rust does not yet answer every question the Java and the TypeScript do. It has no function
 for the first character a label may not hold, none for whether RFC 5893's Bidi rule applies to a
 label or what it refuses, and no expansion of a template read as a reference by a reference
-parser. Its code is on `main`, and nothing is released.
+parser. The hub tracks them in
+[issue #40](https://github.com/ltr8-io/ltr8-internet/issues/40). Its code is on `main`, and nothing
+is released.
 
 The Python and Go implementations are being written, and neither has code on `main` yet. The hub's
 [surface document](https://github.com/ltr8-io/ltr8-internet/blob/main/docs/surface.md) proposes

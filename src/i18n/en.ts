@@ -101,6 +101,9 @@ const en = {
   'impl.prerelease': 'This version is a prerelease, and may change before its release.',
   'impl.unreleased': 'Not yet released. This documents the library as it stands in development, and may change before its first version.',
   'impl.source': (ref: string) => `From the repository’s README at ${ref}.`,
+  'impl.placeholder':
+    'This port is being written. Its documentation is its repository’s README, and appears here once the code is on main.',
+  'impl.placeholder.planned': 'This port is not begun. Its documentation will appear here once it is written.',
 
   'language.title': (language: string) => `ltr8 for ${language}`,
   'language.description': (language: string, registry: string) =>

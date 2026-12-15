@@ -3,7 +3,7 @@ title: "ltr8-jsonpointer-go"
 description: "jsonpointer is a Go package that reads and writes a JSON Pointer, as RFC 6901 defines it: the text /foo/0/a~1b, and the same pointer as a URI fragment identifier, #/foo/0/a~1b. It reads each text strictly, tells a caller why and where a text is refused, makes a pointer from reference tokens, writes it as a fragment, answers whether a token is an array index, and holds a read to a length. It evaluates a pointer against no document: section 4 and section 7 of the RFC are an application's."
 source:
   repository: ltr8-jsonpointer-go
-  ref: "c06752f"
+  ref: "3f88c1a"
   path: README.md
 ---
 
@@ -25,11 +25,10 @@ Nothing is released yet.
 
 ## Use
 
-The package's name is `jsonpointer`, and its import path ends in `ltr8-jsonpointer-go`, so the
-import names it:
+The package's name is `jsonpointer`, the last element of its import path:
 
 ```
-import jsonpointer "github.com/ltr8-io/ltr8-jsonpointer-go"
+import jsonpointer "ltr8.io/jsonpointer"
 ```
 
 A read gives a `jsontext.Pointer` and an error. Beside an error the pointer is the empty one, which
