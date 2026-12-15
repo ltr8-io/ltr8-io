@@ -8,7 +8,7 @@ TypeScript, Python, Go and Rust, or to be.
 
 | Library | Implements | Java | TypeScript | Python | Go | Rust |
 | --- | --- | --- | --- | --- | --- | --- |
-| [ltr8-unicode-units](https://github.com/ltr8-io/ltr8-unicode-units) | Code points, UTF-8 and UTF-16: [Unicode §3.9](https://www.unicode.org/versions/latest/core-spec/chapter-3/), [RFC 3629](https://www.rfc-editor.org/rfc/rfc3629) | development | development | development | development | development |
+| [ltr8-unicode-units](https://github.com/ltr8-io/ltr8-unicode-units) | Code points, UTF-8 and UTF-16: [Unicode §3.9](https://www.unicode.org/versions/latest/core-spec/chapter-3/), [RFC 3629](https://www.rfc-editor.org/rfc/rfc3629) | 1.0.0 | 1.0.0 | 1.0.0 | 1.0.0 | 1.0.0 |
 | [ltr8-iregex](https://github.com/ltr8-io/ltr8-iregex) | I-Regexp, [RFC 9485](https://www.rfc-editor.org/rfc/rfc9485) | 1.0.0 | 1.0.0 | 1.0.0 | development | development |
 | [ltr8-unicode-identifier](https://github.com/ltr8-io/ltr8-unicode-identifier) | [UAX #31](https://www.unicode.org/reports/tr31/), [UAX #15](https://www.unicode.org/reports/tr15/), [UTS #39](https://www.unicode.org/reports/tr39/) | 1.0.1 | 1.0.1 | development | development | development |
 | [ltr8-uuid](https://github.com/ltr8-io/ltr8-uuid) | UUIDs, [RFC 9562](https://www.rfc-editor.org/rfc/rfc9562) | development | development | development | development | development |

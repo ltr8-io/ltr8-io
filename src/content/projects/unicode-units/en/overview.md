@@ -73,15 +73,23 @@ are [ltr8-unicode-identifier](/unicode-identifier/)'s.
 
 ## Where the implementations differ
 
-None of the five ports holds code yet. Each takes and answers positions in its language's own
-index, so the unit an index counts differs by language:
+Each port takes and answers positions in its language's own index, so the unit an index counts
+differs by language:
 
 | | Java | TypeScript | Python | Go | Rust |
 | --- | --- | --- | --- | --- | --- |
 | A string's index | UTF-16 unit | UTF-16 unit | code point | octet | octet |
 
+The hub [lists every
+difference](https://github.com/ltr8-io/ltr8-unicode-units/blob/main/docs/differences.md), and none
+changes an answer. A Go `string` and a Rust `&str` cannot hold a lone surrogate, so those two ports
+have nothing to find or count of one. Python's `str` holds surrogates as code points, so a high
+surrogate followed by a low one is two lone surrogates there, where Java and TypeScript read one
+pair. Go and Rust take no range of a text: a caller slices it. The steps through a text by UTF-16
+index are Java's and TypeScript's; the other ports loop over a text in their own language's way.
+
 ## Origin
 
-The Java and TypeScript implementations were first written inside TSON's own, and have yet to move
-into their repositories. The library is to be the base of the family: the other ltr8 libraries
+The Java and TypeScript implementations were first written inside TSON's own, and moved into
+repositories of their own. The library is to be the base of the family: the other ltr8 libraries
 are to count a text's length in code points, and quote a refused text, through it.

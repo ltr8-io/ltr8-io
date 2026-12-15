@@ -199,42 +199,83 @@ export const PROJECTS: Project[] = [
     implementations: [
       {
         language: 'java',
-        status: 'development',
+        status: 'released',
+        version: '1.0.0',
+        released: '2026-12-15',
         package: 'io.ltr8:ltr8-unicode-units',
         module: 'io.ltr8.unicode.units',
         requires: 'Java 21+',
         repository: 'https://github.com/ltr8-io/ltr8-unicode-units-java',
+        sample: `CodePoints.length("café");             // 4
+Utf8.length("café");                   // 5
+Utf16.loneSurrogateIndex("a\\uD800");   // 1
+Quote.of("a\\nb");                      // "a\\u000Ab", quotes included`,
       },
       {
         language: 'typescript',
-        status: 'development',
+        status: 'released',
+        version: '1.0.0',
+        released: '2026-12-15',
         package: '@ltr8/unicode-units',
         requires: 'Node 24+ · browsers',
         repository: 'https://github.com/ltr8-io/ltr8-unicode-units-typescript',
+        sample: `import { codePointLength, isShorterThanUtf8Bytes, utf8Length } from '@ltr8/unicode-units';
+
+const text = 'naïve 😀';
+text.length; // 8, UTF-16 units
+codePointLength(text); // 7
+utf8Length(text); // 11
+isShorterThanUtf8Bytes(text, 10); // false`,
       },
       {
         language: 'python',
-        status: 'development',
+        status: 'released',
+        version: '1.0.0',
+        released: '2026-12-15',
         package: 'ltr8-unicode-units',
         module: 'ltr8.unicode_units',
         requires: 'Python 3.11+',
         repository: 'https://github.com/ltr8-io/ltr8-unicode-units-python',
+        sample: `from ltr8.unicode_units import code_point_length, is_longer_than_code_points, utf16_length
+
+# Octets that are not UTF-8: each maximal subpart of a sequence is one code point.
+code_point_length(b"\\xe2\\x82A")  # 2
+utf16_length("\\U0001f600".encode())  # 2
+is_longer_than_code_points(b"\\xf0\\x9f\\x98\\x80" * 1000, 999)  # True`,
       },
       {
         language: 'go',
-        status: 'development',
+        status: 'released',
+        version: '1.0.0',
+        released: '2026-12-15',
         package: 'ltr8.io/unicode-units',
         module: 'units',
         requires: 'Go 1.26+',
         repository: 'https://github.com/ltr8-io/ltr8-unicode-units-go',
+        sample: `// Octets that end inside a character: h, e acute, and half of a euro sign.
+octets := []byte("h\\xc3\\xa9\\xe2\\x82")
+
+units.CodePoints(octets) // 3: one U+FFFD stands for each maximal subpart
+units.Check(octets)      // *units.SyntaxError: TRUNCATED at index 3, 2 octets`,
       },
       {
         language: 'rust',
-        status: 'development',
+        status: 'released',
+        version: '1.0.0',
+        released: '2026-12-15',
         package: 'ltr8-unicode-units',
         module: 'ltr8_unicode_units',
         requires: 'Rust 1.85+ · no_std, alloc',
         repository: 'https://github.com/ltr8-io/ltr8-unicode-units-rust',
+        sample: `use ltr8_unicode_units::{code_point_length, decode_utf8, Utf8Reason};
+
+// Octets that end inside a character: "h", "e acute", and half of a euro sign.
+let octets = [0x68, 0xC3, 0xA9, 0xE2, 0x82];
+assert_eq!(code_point_length(&octets), 3);
+
+let refused = decode_utf8(&octets).unwrap_err();
+assert_eq!(refused.reason(), Utf8Reason::Truncated);
+assert_eq!((refused.index(), refused.subpart_len()), (3, 2));`,
       },
     ],
   },
