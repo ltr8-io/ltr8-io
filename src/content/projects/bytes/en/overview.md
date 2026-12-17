@@ -7,8 +7,8 @@ summary: >-
   text, and limits how many octets a text may hold before it reads any of it.
 description: >-
   ltr8-bytes reads and writes base64, base64url, base32 and base16 (RFC 4648) in Java, TypeScript,
-  Python, Go and Rust: strict reading, a reason and an index for each refusal, and no
-  dependencies.
+  Python, Go and Rust: strict reading, a reason and an index for each refusal, and no dependency
+  outside the ltr8 family.
 ---
 
 ## What a base encoding is
@@ -75,12 +75,14 @@ answer alike, but for one difference that the hub lists.
 - **What it does not do.** Base32hex is not read. A text without its padding, a text broken into
   lines as MIME writes it, and a text with spaces are refused, not cleaned. No text past 128 MiB of
   octets is read.
-- **No port has a dependency.** None depends on anything outside its language, and the Rust crate
-  needs `alloc` and not the standard library.
+- **Its one dependency is of the family.** The Java, TypeScript, Go and Rust ports depend on
+  ltr8-unicode-units, which counts a text's code points. The Python depends on nothing outside its
+  standard library. The Rust crate needs `alloc` and not the standard library.
 
 ## Where the implementations differ
 
-The contract is the same; its spelling follows the language.
+The contract is the same; its spelling follows the language. The hub
+[lists every difference](https://github.com/ltr8-io/ltr8-bytes/blob/main/docs/differences.md).
 
 | | Java | TypeScript | Python | Go | Rust |
 | --- | --- | --- | --- | --- | --- |
@@ -122,6 +124,12 @@ Those that change no answer, and that a user meets:
   refusal answered as data, with nothing raised, is in every port but the Python. The Go and the
   Rust have no name for what a parser was made of. Writing into the caller's array, and counting
   the characters or the octets from a size, are in the Java alone.
+- **A parser answers its maximum as the port keeps it.** Where neither `max_length` nor `length`
+  is set, the Java and the TypeScript answer the default, 16,777,216, and the Python `None`. Each
+  parser admits the same texts.
+- **A high surrogate followed by a low one may be two characters in Python**, whose `str` holds
+  code points: two characters of three octets each, for the length and for a size. A Java `String`
+  and a JavaScript string hold the pair as one character of four octets.
 
 ## Origin
 

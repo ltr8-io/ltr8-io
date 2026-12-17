@@ -3,7 +3,7 @@ title: "ltr8-iregex"
 description: "ltr8-iregex is a Rust implementation of I-Regexp, the interoperable regular expression format of RFC 9485. It parses a pattern against the RFC's grammar and tests whether a whole string matches it, in time linear in the string."
 source:
   repository: ltr8-iregex-rust
-  ref: "7be3aec"
+  ref: "v1.1.0"
   path: README.md
 ---
 
@@ -24,22 +24,36 @@ It is the Rust port of the ltr8-iregex project, whose hub is
 [ltr8-io/ltr8-iregex](https://github.com/ltr8-io/ltr8-iregex). Every port refuses and matches
 alike, by RFC 9485 and the project's conformance suite. The other ports are the Java library
 [ltr8-iregex](https://github.com/ltr8-io/ltr8-iregex-java), the TypeScript library
-[@ltr8/iregex](https://github.com/ltr8-io/ltr8-iregex-typescript) and the Python library
-[ltr8-iregex](https://github.com/ltr8-io/ltr8-iregex-python). The documentation of the ltr8
+[@ltr8/iregex](https://github.com/ltr8-io/ltr8-iregex-typescript), the Python library
+[ltr8-iregex](https://github.com/ltr8-io/ltr8-iregex-python) and the Go module
+[ltr8.io/iregex](https://github.com/ltr8-io/ltr8-iregex-go). The documentation of the ltr8
 libraries is published at https://ltr8.io.
 
-Nothing is released yet.
+## Install
+
+```sh
+cargo add ltr8-iregex
+```
+
+Or in `Cargo.toml`:
+
+```toml
+[dependencies]
+ltr8-iregex = "1.1"
+```
 
 ## Requirements
 
 - Rust 1.85 or later, edition 2024.
-- No dependency at all. The library is `#![no_std]` and needs `alloc`.
+- One dependency, [ltr8-unicode-units](https://crates.io/crates/ltr8-unicode-units) 1.0, which
+  counts a pattern's code points. The library is `#![no_std]` and needs `alloc`, as
+  ltr8-unicode-units does too, so a program that uses it has a global allocator.
 - No unsafe code: `Cargo.toml` forbids it.
 
 ## A first look
 
 ```rust
-use ltr8_iregex::{IRegex, IRegexError};
+use ltr8_iregex::{IRegex, IRegexParserError};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let sku = IRegex::parse("[A-Z]{3}-[0-9]{4}")?;
@@ -48,13 +62,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     assert!(!sku.matches("ref ABC-1234"));
 
     // A pattern outside I-Regexp is refused when it is parsed.
-    let Err(IRegexError::Syntax(error)) = IRegex::parse(r"\d{4}") else { panic!("read") };
+    let Err(IRegexParserError::Syntax(error)) = IRegex::parse(r"\d{4}") else { panic!("read") };
     assert_eq!(error.position(), 0);
-    assert_eq!(error.description(), r"'\d' is not a valid I-Regexp escape");
-    assert_eq!(
-        error.to_string(),
-        r#"'\d' is not a valid I-Regexp escape (at position 0 in "\d{4}")"#
-    );
+    assert_eq!(error.description(), "invalid I-Regexp escape");
+    assert_eq!(error.to_string(), "invalid I-Regexp escape (at position 0)");
     Ok(())
 }
 ```
@@ -63,14 +74,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 | Task | Name |
 |---|---|
-| Parse a pattern | `IRegex::parse(pattern)`, giving `Result<IRegex, IRegexError>` |
+| Parse a pattern | `IRegex::parse(pattern)`, giving `Result<IRegex, IRegexParserError>` |
 | Parse, judging `\p{..}` by your data | `IRegex::parse_with(pattern, source)` |
 | Parse with a least or a greatest length | `IRegexParser::builder().min_length(n).max_length(n).build()?`, then `parser.parse(pattern)` |
 | Test a whole string | `IRegex::matches(&str)`, and `IRegex::matches_bytes(&[u8])` |
 | Get the source back | `IRegex::pattern()` |
 | Where and why a pattern was refused | `SyntaxError::position()`, `description()`, `reason()`, `message()` |
-| The pattern refused, whole | `SyntaxError::pattern()`, `ConstraintError::pattern()` |
-| Why a pattern's length was refused | `ConstraintError::constraint()`, `limit()`, `description()`, `message()` |
+| Why a pattern's length was refused | `ConstraintError::constraint()`, `bound()`, `description()`, `message()` |
+| Which limit a pattern passed | `LimitError::limit()`, `bound()`, `description()`, `position()`, `message()` |
 | Options that make no parser | `BuildError`, from `build()` |
 | What answers a category | a function `Fn(char) -> GeneralCategory + Send + Sync + 'static`, and the 29 `GeneralCategory` it answers with |
 | The Unicode version of the library's table | `UNICODE_VERSION` |
@@ -79,12 +90,15 @@ That is the whole of it. The syntax tree, the automaton and the table of categor
 
 What Rust asks of a value besides:
 
-- `IRegexError` is the one error of a parse, and is `#[non_exhaustive]`: `Syntax` holds a
-  `SyntaxError` and `Constraint` a `ConstraintError`. They are two types, so that a caller tells a
-  pattern the library declines from text that is no I-Regexp. Each, and `BuildError`, implements
-  `std::error::Error`. `IRegexError` shows the inner error whole, so its `source()` is none. The
-  `message()` of an error is safe to log whatever the pattern; `pattern()` is the raw text, and is
-  not.
+- `IRegexParserError` is the one error of a parse, and is `#[non_exhaustive]`: `Syntax` holds a
+  `SyntaxError`, `Constraint` a `ConstraintError` and `Limit` a `LimitError`. They are three types,
+  so that a caller tells a pattern the library declines, text that is no I-Regexp, and a pattern
+  that passes a bound no option moves: a `Limit` of `Expansion` (200,000 instructions), `Nesting`
+  (1,000 groups) or `Quantity` (a count of 2,147,483,647), with its `bound()` and the description
+  and position of the syntax error it replaces. A later version may add a kind, so a `match` keeps
+  an arm for the rest. Each, and `BuildError`, implements `std::error::Error`. `IRegexParserError`
+  shows the inner error whole, so its `source()` is none. The error holds nothing of the pattern, so
+  it is safe to log whatever the pattern holds.
 - An `IRegex` is immutable, `Send`, `Sync`, `UnwindSafe` and `RefUnwindSafe`, and cheap to clone.
   `"a+".parse::<IRegex>()` is `IRegex::parse`. Two are equal when their texts are and they ask the
   same source of categories: the library's own table, or the source of one `IRegexParser`, which
@@ -102,22 +116,25 @@ What Rust asks of a value besides:
 | A pattern | 1,024 | 8,192 |
 
 The limit is this library's, and not RFC 9485's, which gives a pattern no greatest length. It
-protects a program that takes patterns from elsewhere and sets no limit of its own. A length is the
-pattern's in UTF-8, in bytes, which is `pattern.len()`, and is the same in every port so that every
-port refuses the same patterns: a character of ASCII is one, any other two to four. A caller who
-needs longer patterns says so where a parser is made:
+protects a program that takes patterns from elsewhere and sets no limit of its own. **A length is
+the pattern's in code points**, and is the same in every port so that every port refuses the same
+patterns: `a` is one, `é` is one, and so is U+1F600, whatever the octets of UTF-8 it takes. A
+caller who needs longer patterns says so where a parser is made:
 
 ```rust
-use ltr8_iregex::{BuildError, Constraint, IRegexError, IRegexParser};
+use ltr8_iregex::{BuildError, Constraint, IRegexParser, IRegexParserError};
 
 let skus = IRegexParser::builder().max_length(4_096).build().unwrap();
-assert!(skus.parse(&"a".repeat(4_096)).is_ok()); // up to 4,096 bytes of UTF-8
+assert!(skus.parse(&"a".repeat(4_096)).is_ok()); // up to 4,096 code points
+assert!(skus.parse(&"\u{1F600}".repeat(4_096)).is_ok()); // of any width
 
-let Err(IRegexError::Constraint(error)) = skus.parse(&"a".repeat(4_097)) else { panic!("read") };
+let Err(IRegexParserError::Constraint(error)) = skus.parse(&"a".repeat(4_097)) else {
+    panic!("read")
+};
 assert_eq!(error.constraint(), Constraint::MaxLength);
 assert_eq!(
     error.description(),
-    "pattern is longer than the maximum length of 4096 in UTF-8 bytes"
+    "pattern is longer than the maximum length of 4096 in code points"
 );
 
 // A `max_length` above 8,192 makes no parser.
@@ -131,10 +148,24 @@ assert_eq!(too_long.unwrap_err(), BuildError::MaxLengthAboveUpperBound);
 - **A pattern of a refused length is not malformed**, so its refusal is another error:
   `ConstraintError` names the option that refused it, `MinLength` or `MaxLength`, and has no
   position.
+- A minor version may add a reason or a constraint; a caller that matches every one keeps a default
+  arm.
 - **The length is judged first**, then the grammar, and then the limit of 200,000 instructions that
   the pattern expands to, which no option raises.
 - **A pattern past 8,192 is not read by this library**, and no value lifts the limit. It takes a
   parser of one's own.
+- **The check reads at most four octets for each code point of the limit**, and not the limit's
+  octets alone: a pattern of at most `max_length` octets is within it, and one of more than four
+  times that is past it, and neither is read. Only a pattern between is counted, and no further than
+  the limit. So it reads at most 4,096 octets by default and 32,768 at the upper bound. Measured on
+  one development machine in a release build, on a quiet machine: a pattern of 1,024 octets,
+  1,024 times `a`, takes under a nanosecond to judge, and one of 1,025 takes 0.87 microseconds;
+  1,024 times U+1F600, 4,096 octets, 1.6; and 8,192 times U+1F600, the dearest at the upper bound,
+  32,768 octets, 11. U+20AC is as dear as U+1F600. Reading a pattern of `a` takes 12 to 25
+  nanoseconds an octet, and the check is a small part of it. A pattern of wide code points parses at
+  2 to 7 nanoseconds an octet, and there the check is 7% to 27% of the parse. A pattern of more than
+  4,096 octets is refused at the default in about 4 nanoseconds, with none of it read, and the
+  error holds nothing of the pattern.
 - An input to `matches` has no limit.
 
 ## Conformance to RFC 9485
@@ -162,7 +193,7 @@ assert_eq!(too_long.unwrap_err(), BuildError::MaxLengthAboveUpperBound);
 - **The grammar's limits are the project's**: groups nest at most 1,000 deep, a quantity is at most
   2,147,483,647, and a pattern expands to at most 200,000 instructions (below).
 
-The project's conformance suite, kept at the hub, holds 16,515 cases. This library runs 13,198 and
+The project's conformance suite, kept at the hub, holds 16,609 cases. This library runs 13,292 and
 passes them all. It skips the 3,317 whose pattern or input is an array of code points, which holds a
 lone surrogate: the suite lets a port whose strings cannot hold one skip those, and no other. The
 tests assert both counts.
@@ -275,12 +306,12 @@ assert!(b.parse(r"\p{Lu}+").unwrap().matches("ABC"));
   the `\` of an escape, the `[` of a class, the `(` of a group, the first character of a class
   range, the quantifier of a piece. A construct cut short by the end of the pattern is reported at
   its start.
-- **A refusal's message can be logged whatever the pattern.** It shows a pattern longer than 64 code
-  points as the 64 around the position refused, each end cut off marked `...`, and shows a control
-  character (U+0000 to U+001F, U+007F to U+009F), U+2028, U+2029, a bidirectional control (U+061C,
-  U+200E, U+200F, U+202A to U+202E, U+2066 to U+2069) as `\uXXXX`, in the pattern and in the
-  description alike, so that a pattern cannot break, forge or reorder a line of a log. `pattern()`
-  is the pattern exactly as passed.
+- **A refusal holds nothing of the pattern, so it can be logged whatever the pattern.** The message
+  is the description and the position, as in `invalid I-Regexp escape (at position 0)`, and a
+  refusal for the length is its description alone. No field of an error holds a character of the
+  pattern or a value made from it, and `Debug` shows only what the message does. The description is
+  from a fixed set, each naming the kind of fault. A caller that shows the pattern with the refusal
+  quotes it itself, with `ltr8_unicode_units::quote`.
 - **A pattern that expands too far is refused at parse.** A bounded quantifier is compiled by
   repeating its atom, and the automaton may hold at most 200,000 instructions, the final accepting
   one included; RFC 9485 allows an implementation to limit bounded quantifiers. A character, `.`, a
@@ -336,9 +367,10 @@ to run the tests on, as a change to the suite is tried before the pin moves.
 
 ## Issues and contributions
 
-Every port of the project answers the same questions, and the same version number means the same
-answers in each. Alike is defined by the project's conformance suite, kept at the hub: this library
-passes every case of it that it runs, at the hub commit its file `SUITE_PIN` names.
+Every port of the project answers the same questions. The ports agree on `MAJOR.MINOR`, and the
+patch is each port's own, so every port at `1.0.x` gives the answers of the suite at `1.0`. Alike is
+defined by the project's conformance suite, kept at the hub: this library passes every case of it
+that it runs, at the hub commit its file `SUITE_PIN` names.
 
 A problem with this library, or with the project, is reported at the hub's
 [issues](https://github.com/ltr8-io/ltr8-iregex/issues), whichever port it concerns. Pull requests

@@ -1,9 +1,9 @@
 ---
 title: "ltr8-bytes-go"
-description: "octets is a Go package that reads and writes the base encodings of RFC 4648: base64, base64url, base32 and base16, four of the five encodings that the RFC defines: base32hex of its section 7 is not read. It reads strictly, as the RFC's section 3.3 requires, tells a caller why and where a text is refused, and refuses a text of more octets than a limit allows before it reads any of it."
+description: "octets is a Go package that reads and writes the base encodings of RFC 4648: base64, base64url, base32 and base16, four of the five encodings that the RFC defines: base32hex of its section 7 is not read. It reads strictly, as the RFC's section 3.3 requires, tells a caller why and where a text is refused, and refuses a text of more octets than a bound allows before it judges any character of it."
 source:
   repository: ltr8-bytes-go
-  ref: "3a2f00e"
+  ref: "v1.0.0"
   path: README.md
 ---
 
@@ -11,16 +11,20 @@ source:
 [RFC 4648](https://www.rfc-editor.org/rfc/rfc4648): base64, base64url, base32 and base16, four of
 the five encodings that the RFC defines: base32hex of its section 7 is not read. It reads strictly,
 as the RFC's section 3.3 requires, tells a caller why and where a text is refused, and
-refuses a text of more octets than a limit allows before it reads any of it.
+refuses a text of more octets than a bound allows before it judges any character of it.
 
 The value is the language's own: octets are a `[]byte` and a text is a `string`, and the package
-defines no type for either. It has no dependency.
+defines no type for either. Its one dependency is
+[ltr8-unicode-units](https://github.com/ltr8-io/ltr8-unicode-units) 1.0.1, which counts the code
+points of a text.
 
 It is the Go port of the ltr8-bytes project, one library in several languages, whose hub is
 [ltr8-io/ltr8-bytes](https://github.com/ltr8-io/ltr8-bytes). The documentation of the ltr8 libraries
 is published at https://ltr8.io.
 
-Nothing is released yet.
+```
+go get ltr8.io/bytes@v1.0.0
+```
 
 ## Use
 
@@ -34,7 +38,8 @@ import octets "ltr8.io/bytes"
 An `Encoding` is one of `Base64`, `Base64URL`, `Base32` and `Base16`, and `Encodings()` lists them
 in the RFC's order, in a new slice. `String` names one as the suite does: `base64`, `base64url`,
 `base32` and `base16`, and `Encoding(0)` for a value that is none. The zero `Encoding` is none, and
-a read or a write with it panics. A read gives the octets and an error. Beside an error the
+a read or a write with it panics. A minor version may add an encoding; a caller that matches every
+encoding keeps a default arm. A read gives the octets and an error. Beside an error the
 octets are `nil`, and those of the empty text are empty and not `nil`:
 
 ```go
@@ -65,35 +70,37 @@ it, and they share nothing with the text or with another read.
 
 ### What it refuses
 
-A text that is not of the encoding gives a `*ParseError`, which `errors.AsType` or `errors.As`
+A text that is not of the encoding gives a `*SyntaxError`, which `errors.AsType` or `errors.As`
 finds, and which is the error itself and never a wrapper. Its `Reason` is one of four, the same in
 every port of the project, and its `Index` counts bytes from the start of the text given:
 
 | `Reason` | What is wrong | `Index` |
 |---|---|---|
-| `ReasonLength` | the characters are not a whole number of quanta: 4 in base64 and base64url, 8 in base32, 2 in base16 | -1 |
+| `ReasonLength` | the characters are not a whole number of quanta: 4 in base64 and base64url, 8 in base32, 2 in base16; the message states their number | -1 |
 | `ReasonCharacter` | a character outside the alphabet where one belongs: a space, a line break, any character beyond ASCII, a `=` of base32 outside the run that ends it | that character |
 | `ReasonPadding` | padding that cannot end the text: in base64 and base64url, a `=` that begins a quantum, follows its first character, or follows its second with no second `=`; in base32, a run of `=` that no quantum of section 6 ends with | the first `=` |
 | `ReasonTrailing` | a character after the padding, in base64 and base64url | the first after it |
 
+A minor version may add a reason; a caller that matches every reason keeps a default arm.
+
 Base32 gives no `ReasonTrailing`, and base16 only the first two. A character is a code point, and
 the length counts code points. The length is judged before any character, so `éAAA` is refused for
-its first character and `éAA` for its length. A byte from 0x80 to 0xBF continues a character and
-counts none, and any other byte counts one, so a text that is no UTF-8 has a count too, and is
-refused as any text beyond ASCII is. The three bytes of U+FFFD, or of a surrogate
-that UTF-8 does not encode, count one character and three octets, as a lone surrogate does in the
-hub's suite.
+its first character and `éAA` for its length. Each maximal subpart of
+an ill-formed sequence of UTF-8 (the Unicode Standard, section 3.9) counts one character, as
+ltr8-unicode-units counts it, so a text that is no UTF-8 has a count too, and is refused as any text
+beyond ASCII is: `E2 82` is one character, and `ED A0 80`, the octets of an encoded surrogate, are
+three.
 
 ```go
 _, err := octets.Base64.Parse("Zm9v\n\n\n\n") // The standard library's decoders take these.
-if refusal, ok := errors.AsType[*octets.ParseError](err); ok {
+if refusal, ok := errors.AsType[*octets.SyntaxError](err); ok {
 	fmt.Println(refusal.Reason, refusal.Index)
 }
 _, err = octets.Base64.Parse("Zm9vYg=")
 fmt.Println(err)
 // Output:
 // CHARACTER 4
-// octets: the text's length is not a whole number of quanta
+// octets: the text's length, 7 code points, is not a whole number of quanta
 ```
 
 A read of a range of a larger text is a slice of it. An index counts from the slice's start, and
@@ -104,7 +111,7 @@ line := "id=Zm9v$mFy;"
 raw, err := octets.Base64.Parse(line[3:7])
 fmt.Printf("%s %v\n", raw, err)
 _, err = octets.Base64.Parse(line[3:11]) // An index counts from the slice's start.
-if refusal, ok := errors.AsType[*octets.ParseError](err); ok {
+if refusal, ok := errors.AsType[*octets.SyntaxError](err); ok {
 	fmt.Println(refusal.Reason, refusal.Index)
 }
 // Output:
@@ -112,14 +119,15 @@ if refusal, ok := errors.AsType[*octets.ParseError](err); ok {
 // CHARACTER 4
 ```
 
-A message is for reading and may change, and the reason and the index are the contract. **Only the
-message of an error is safe to log.** An error here holds no part of the text, and its message
-quotes none.
+A message is for reading and may change, and the reason and the index are the contract. **A refusal
+holds nothing of the text, and is safe to log.** Its message states the reason, an index counted in
+bytes of the text passed, and a count, and no error holds a character of the text, quoted or named,
+or a cause. A caller that shows its text quotes it itself, with ltr8-unicode-units' `Quote`.
 
 ## How many octets a text may hold
 
 A text of more than 16 MiB of octets is refused, and a caller can raise that to 128 MiB and no
-further. The limits are the library's and no standard's: RFC 4648 bounds no text. They count the
+further. The bounds are the library's and no standard's: RFC 4648 bounds no text. They count the
 octets that the text holds if it is of the encoding, and not its characters.
 
 | What is read | Default | At most | Counted in |
@@ -156,18 +164,25 @@ fmt.Println(len(raw), err)
 // 16777217 <nil>
 ```
 
-The number is worked out from the size of the text: its bytes, less the `=` that end it, up to two
-in base64 and base64url and six in base32, at 6, 6, 5 and 4 bits a character, whole octets. It
-reads the end of the text and nothing else, so the options are judged first, before any character,
-and a text that they refuse is refused for that, whatever else is wrong with it. For a text of the
+The number is worked out from the size of the text: its code points, less the `=` that end it, up
+to two in base64 and base64url and six in base32, at 6, 6, 5 and 4 bits a character, whole octets.
+A text of n bytes holds n/4 code points at least and n at most, so a text that the options admit at
+both is judged from its length and its last six bytes, and is not read for them. A text that an
+option refuses, or that falls between, is counted once, which reads it, since the refusal states
+the number. The options are judged first, before any character is judged, and a text that they
+refuse is refused for that, whatever else is wrong with it. For a text of the
 encoding it is the number of octets read. For any other it decides alone: `TW$=` counts two, and a
 `Length` of 2 refuses it for its `$`, and a `Length` of 3 for its length.
 
 A text that the options refuse gives a `*ConstraintError`, the error itself, which names the option
 and no index, and holds the number counted. The option that it names is the first that the number
 breaks of `MinLength`, `MaxLength` and `Length`. It is told from a text that is malformed by its
-type: a `*ParseError` is a fault of the text, and a `*ConstraintError` is a limit that the library
-declines to read past. Its `Constraint` is the name of the option's field.
+type: a `*SyntaxError` is a fault of the text, and a `*ConstraintError` is a `max_length` or a
+length that the library declines to read past. Its `Constraint` is the name of the option's field,
+its `Count` the number of octets the text holds, and its `Bound` the figure that number was held
+to: the `MinLength`, the `MaxLength` or the `Length`. Either refusal is a `ParserError`, an
+interface that `*SyntaxError` and `*ConstraintError` alone implement, so `errors.As` finds either by
+it, and a type switch over one has a `default`: a later version may add a kind.
 
 `NewParser` refuses options that admit nothing, with an error that is neither of the two: an
 encoding that is none of the four, an option below 0 or above 128 MiB, a `MinLength` above the
@@ -208,22 +223,25 @@ fmt.Println(parser.Violation([]byte{1, 2}))
 
 ### What it costs
 
-Every read is linear in the text, and the limits are judged first, from its size. At 128 MiB of
+Every read is linear in the text, and the limits are judged first, from its size and, where that
+does not settle them, its code points. At 128 MiB of
 octets, which is 179 MB of base64 and 268 MB of base16, with Go 1.27.5 on one core of an arm64
 laptop, `go test -bench .` measured:
 
 | | base64 | base32 | base16 |
 |---|---|---|---|
 | `Parse` of the greatest text, which makes the octets once | 86 ms, one allocation of 128 MiB | 195 ms | 162 ms |
-| `Valid` of it, which allocates nothing | 38 ms | 91 ms | 85 ms |
-| A refusal at the last character | 63 ms, and 24 bytes | 123 ms, and 24 bytes | 116 ms, and 24 bytes |
-| A refusal for the limit, the call alone | 10 ns, and 24 bytes | the same | the same |
+| `Valid` of it, which allocates nothing | 36 ms | 90 ms | 75 ms |
+| A refusal at the last character | 70 ms, and 32 bytes | 131 ms, and 32 bytes | 128 ms, and 32 bytes |
+| A refusal for the limit, which counts the text once | 34 ms, and 24 bytes | 42 ms, and 24 bytes | 52 ms, and 24 bytes |
 
 A text that is refused at its last character is scanned whole first, so it costs a scan of the text
-and not less: about 2.8 GB of text a second in base64, 1.75 in base32 and 2.3 in base16 for the
-texts of the row, which are 179 MB, 215 MB and 268 MB. It allocates its error alone. A text that the
-limit refuses is not read, and costs about 10 ns whatever its size, with the call alone in the
-clock. The figures move with the machine; the allocations do not, and a test holds them.
+and not less: about 2.6 GB of text a second in base64, 1.6 in base32 and 2.1 in base16 for the
+texts of the row, which are 179 MB, 215 MB and 268 MB. It allocates its error alone. A text that a
+limit refuses is counted in code points, since the refusal states the number, and costs the count:
+a count reads at some 5 GB a second. `Valid` makes no count: a text that it accepts is ASCII, so
+it judges the limits from the size and scans only a text that they admit. The figures move with
+the machine; the allocations do not, and a test holds them.
 
 ## The standard library's own reads
 
@@ -252,7 +270,7 @@ write with: its encoders write what RFC 4648 writes, which a test holds.
 
 ## Requirements
 
-Go 1.26 or later, and nothing else: the package uses the standard library alone.
+Go 1.26 or later, and ltr8-unicode-units 1.0.1, which the module requires.
 
 ## Building
 
@@ -269,8 +287,8 @@ go test -run '^$' -bench .       # the times and allocations of the section What
 
 ## Issues and contributions
 
-Every port of the project answers the same questions, and the same version number means the same
-answers in each, but for the
+Every port of the project answers the same questions, and the ports agree on `MAJOR.MINOR`, and the
+patch is each port's own: every port at one `MAJOR.MINOR` gives the same answers, but for the
 [differences the hub lists](https://github.com/ltr8-io/ltr8-bytes/blob/main/docs/differences.md).
 
 A problem with this library, or with the project, is reported at the hub's
@@ -289,4 +307,4 @@ include octets. It knows nothing of TSON and is useful without it.
 
 Copyright (c) 2026, [Litterat Pty Ltd](https://litterat.io).
 
-Apache License 2.0; see [LICENSE](https://github.com/ltr8-io/ltr8-bytes-go/blob/main/LICENSE).
+Apache License 2.0; see [LICENSE](https://github.com/ltr8-io/ltr8-bytes-go/blob/v1.0.0/LICENSE).

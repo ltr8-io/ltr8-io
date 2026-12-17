@@ -1,6 +1,6 @@
 ---
 import Layout from '../../layout/Layout.astro';
-import Snippet from '../../components/Snippet.astro';
+import SampleTabs, { type Sample } from '../../components/SampleTabs.astro';
 import StatusChip from '../../components/StatusChip.astro';
 import { LANGUAGES } from '../../data/registry';
 import { LOCALES, localePath, localeStaticPaths, ui } from '../../i18n';
@@ -75,12 +75,28 @@ const citeShort = (standards: { id: string }[]) =>
 // Every standard a library implements, counted once however many libraries cite it.
 const standardCount = new Set(publishedProjects.flatMap((project) => project.standards.map((s) => s.id))).size;
 
-// A first look at each project: its released implementations' samples, or failing those, the
-// first sample it has, so a project with nothing released still shows what it reads.
-function samplesOf(project: (typeof publishedProjects)[number]) {
-  const withSample = project.implementations.filter((impl) => impl.sample);
-  const released = withSample.filter((impl) => impl.status === 'released');
-  return released.length > 0 ? released : withSample.slice(0, 1);
+// A first look at each project, one tab for each language that has a sample. A released
+// implementation is labelled by its version, any other by its status.
+function samplesOf(project: (typeof publishedProjects)[number]): Sample[] {
+  return project.implementations
+    .filter((impl) => impl.sample)
+    .map((impl) => {
+      const language = languageBySlug(impl.language);
+      const state =
+        impl.status === 'released'
+          ? impl.version!
+          : impl.version
+            ? `${impl.version} · ${strings[`status.${impl.status}`]}`
+            : strings[`status.${impl.status}`];
+      return {
+        language: language.slug,
+        name: language.name,
+        state,
+        code: impl.sample!,
+        lang: language.highlight,
+        released: impl.status === 'released',
+      };
+    });
 }
 
 const chipClass = 'inline-block font-mono text-xs font-semibold rounded-full px-2.5 py-0.5 bg-gray-100 text-teal-800 hover:underline whitespace-nowrap';
@@ -202,6 +218,7 @@ const chipClass = 'inline-block font-mono text-xs font-semibold rounded-full px-
         </tbody>
       </table>
     </div>
+    <p class="text-sm text-gray-500 max-w-3xl mt-4">{strings['home.matrix.versions']}</p>
   </div>
 
   <!-- ═══ Every standard, by the library that implements it ═══ -->
@@ -228,11 +245,9 @@ const chipClass = 'inline-block font-mono text-xs font-semibold rounded-full px-
               </li>
             ))}
           </ul>
-          {samplesOf(project).map((impl) => {
-            const language = languageBySlug(impl.language);
-            const state = impl.status === 'released' ? impl.version : impl.version ? `${impl.version} · ${strings[`status.${impl.status}`]}` : strings[`status.${impl.status}`];
-            return <Snippet tag={`${language.name} · ${state}`} code={impl.sample!} lang={language.highlight} accent={impl.status === 'released'} />;
-          })}
+          {samplesOf(project).length > 0 && (
+            <SampleTabs id={`sample-${project.slug}`} label={strings['home.samples.label']} samples={samplesOf(project)} />
+          )}
         </div>
       </div>
     ))}

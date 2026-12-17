@@ -3,7 +3,7 @@ title: "@ltr8/http"
 description: "@ltr8/http is a TypeScript library that reads the values an HTTP field carries, each to the RFC that defines it. The first is the media type of RFC 6838, with the parameters of RFC 9110 and the structured syntax suffix of RFC 6839: a top-level type and a subtype, as in text/html, and parameters, as in charset=utf-8."
 source:
   repository: ltr8-http-typescript
-  ref: "669a58a"
+  ref: "v1.0.0"
   path: README.md
 ---
 
@@ -18,7 +18,11 @@ It is the TypeScript port of the ltr8-http project, one library in several langu
 is [ltr8-io/ltr8-http](https://github.com/ltr8-io/ltr8-http). The documentation of the ltr8
 libraries is published at https://ltr8.io.
 
-Nothing is released yet.
+The current release is 1.0.0, on npm:
+
+```sh
+npm install @ltr8/http
+```
 
 ## Use
 
@@ -62,7 +66,7 @@ const json = mediaTypeParser({
   allowParameters: false,
 });
 json.isValid('application/problem+json'); // true
-json.refusal('text/html'); // { constraint: 'TYPES', mediaType: … }
+json.refusal('text/html'); // { constraint: 'TYPES' }
 ```
 
 A suffix admits the subtype that is the suffix and one that ends with `+` and it: `json` admits
@@ -72,48 +76,76 @@ A suffix admits the subtype that is the suffix and one that ends with `+` and it
 
 | What is read | Default | At most | Counted in                                                       |
 | ------------ | ------- | ------- | ---------------------------------------------------------------- |
-| A media type | 1,024   | 8,192   | UTF-8 bytes of the text as it is written, its whitespace with it |
+| A media type | 1,024   | 8,192   | code points of the text as it is written, its whitespace with it |
 
-The limits are this library's and no standard's. A parser takes a longer text:
+The bounds are this library's and no standard's. A parser takes a longer text:
 
 ```ts
 import { mediaTypeParser, mediaTypeRefusal } from '@ltr8/http';
 
 const long = `multipart/mixed;boundary=${'a'.repeat(2000)}`;
-mediaTypeRefusal(long); // { constraint: 'MAX_LENGTH' }
+mediaTypeRefusal(long); // { constraint: 'MAX_LENGTH', bound: 1024 }
 const parser = mediaTypeParser({ maxLength: 4096 });
 parser.parse(long).type; // 'multipart'
 ```
 
-A text longer than the greatest limit is for a reader of one's own.
+A text longer than the greatest bound is for a reader of one's own.
 
-A text past the limit is refused before any of it is read, so it may be a media type or not. It is
-refused for the constraint `MAX_LENGTH`: a `MediaTypeConstraintError` with no media type, whose
-message says `is longer than maxLength, 1024 UTF-8 bytes`. A refusal tells it from a malformed text:
-`'constraint' in refusal`. `minLength` is optional, and refuses a shorter text as `MIN_LENGTH`.
+A text past the bound is refused before it is parsed, so it may be a media type or not. It is
+refused for the constraint `MAX_LENGTH`: a `MediaTypeConstraintError` whose message says
+`the text is longer than maxLength, 1024 code points`, and whose `bound` is 1024. A refusal tells it
+from a malformed text: `'constraint' in refusal`. `minLength` is optional, and refuses a shorter
+text as `MIN_LENGTH`.
 
-Only a text that is read is limited: `isMediaTypeName` and `mediaTypeText` take no limit, a name being
-at most 127 characters by its RFC.
+Only a text that is read is bounded: `isMediaTypeName` and `mediaTypeText` take no bound, a name
+being at most 127 characters by its RFC.
 
 ## What it refuses
 
-A type and a subtype are names of RFC 6838 §4.2, 1 to 127 characters long. A parameter is a token
+A type and a subtype are names of RFC 6838 §4.2, 1 to 127 characters, counted in code points. A parameter is a token
 name, `=` at once, and a token or a quoted string, as RFC 9110 §5.6.6 writes it; spaces and tabs
 stand only about the `;`; and a parameter given twice is refused, since RFC 6838 §4.3 makes it an
 error and no reader could know which to believe.
 
 A text refused is a `MediaTypeSyntaxError`, a `SyntaxError`, with one of fourteen reasons and, but
 for `NO_SLASH`, an `index` in UTF-16 units, as `String.prototype.at` takes it. A media type that a
-parser's options refuse is a `MediaTypeConstraintError`, a `RangeError`, with the `constraint` and
-the media type read; a text of a length they refuse is one too, with the `constraint` alone.
-`mediaTypeRefusal`, and a parser's `refusal`, answer the same as frozen data
-and make no error; `tryParseMediaType` and `isValidMediaType` throw nothing, whatever they are
-given.
+parser's options refuse, or a text of a length they refuse, is a `MediaTypeConstraintError`, a
+`RangeError`, with the `constraint` and, of a length, the `bound` it held the text to, the
+`minLength` or `maxLength`; `bound` is absent for every other constraint. A minor version may add a
+reason or a constraint; a caller that matches every reason or every constraint keeps a default
+case. `mediaTypeRefusal`, and a parser's `refusal`, answer the same as frozen data and make no
+error; `tryParseMediaType` and `isValidMediaType` throw nothing, whatever they are given.
+
+Either error is a `MediaTypeParserError`, the type `MediaTypeSyntaxError |
+MediaTypeConstraintError`, and `isMediaTypeParserError(e)` tells one from any other value: what
+catching every refusal of a read, and no other error, asks. `instanceof` narrows the union to each
+kind. No refusal of this library is a limit, the kind no option moves: a `maxLength` may be raised
+to 8,192, and a text past even that is refused as `MAX_LENGTH`, its `bound` the figure. A minor
+version may add a kind of refusal, as it may a reason, so a caller that narrows over the kinds keeps
+a default arm.
+
+A refusal holds nothing of the text, and is safe to log: its message, its fields and its `detail`
+state the reason, the index and, of a name too long, its length, or the option and its bound, and
+no character of the text, quoted or otherwise; and it has no `cause`. A caller that shows the text
+quotes it itself, with `@ltr8/unicode-units`' `quote`:
+
+```ts
+import { quote } from '@ltr8/unicode-units';
+import { MediaTypeSyntaxError, parseMediaType } from '@ltr8/http';
+
+try {
+  parseMediaType(header);
+} catch (e) {
+  if (e instanceof MediaTypeSyntaxError) log(`Content-Type ${quote(header)} ${e.detail}`);
+}
+```
 
 ## Requirements
 
 - Node 24 or later, or a current browser. The library uses no Node built-in and no DOM API.
-- No dependencies.
+- One dependency, `@ltr8/unicode-units`, of the same family, which counts a text in code points
+  and quotes an option's entry that no parser can be made with. Nothing outside
+  the family.
 - ESM and CommonJS builds, with type declarations for each.
 
 ## Building
@@ -132,8 +164,9 @@ npm run smoke            # packs, installs into a throwaway project, imports it 
 
 ## Issues and contributions
 
-Every port of the project answers the same questions, and the same version number means the same
-answers in each, but for the
+Every port of the project answers the same questions. The ports agree on `MAJOR.MINOR`, and the
+patch is each port's own: every port at one `MAJOR.MINOR` has the same surface and gives the same
+answers, but for the
 [differences the hub lists](https://github.com/ltr8-io/ltr8-http/blob/main/docs/differences.md).
 
 A problem with this library, or with the project, is reported at the hub's
@@ -152,4 +185,4 @@ include media types. It knows nothing of TSON and is useful without it.
 
 Copyright (c) 2026, [Litterat Pty Ltd](https://litterat.io).
 
-Apache License 2.0; see [LICENSE](https://github.com/ltr8-io/ltr8-http-typescript/blob/main/LICENSE).
+Apache License 2.0; see [LICENSE](https://github.com/ltr8-io/ltr8-http-typescript/blob/v1.0.0/LICENSE).

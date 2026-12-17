@@ -3,7 +3,7 @@ title: "ltr8-uuid"
 description: "ltr8-uuid is a Rust library that reads the text of a UUID strictly, the Universally Unique Identifier of RFC 9562, and answers what its bits mean: its variant, its version, and the time that a version 1, 6 or 7 carries. It makes no UUID. It has no clock, no source of random numbers and no hash."
 source:
   repository: ltr8-uuid-rust
-  ref: "a9081ba"
+  ref: "v1.0.0"
   path: README.md
 ---
 
@@ -16,7 +16,18 @@ It is the Rust port of the ltr8-uuid project, one library in several languages, 
 [ltr8-io/ltr8-uuid](https://github.com/ltr8-io/ltr8-uuid). The documentation of the ltr8 libraries
 is published at https://ltr8.io.
 
-Nothing is released yet.
+## Install
+
+```sh
+cargo add ltr8-uuid
+```
+
+Or in `Cargo.toml`:
+
+```toml
+[dependencies]
+ltr8-uuid = "1.0"
+```
 
 ## Use
 
@@ -58,7 +69,7 @@ text.
 | Name | What it does |
 |---|---|
 | `Uuid` | The `uuid` crate's type, exported |
-| `parse(text)` | Reads the text of a UUID, or refuses it with a `UuidError` |
+| `parse(text)` | Reads the text of a UUID, or refuses it with a `UuidParserError` |
 | `UuidParser::ANY` | The parser of every UUID, which `parse` reads with |
 | `UuidParser::builder()` | Begins a parser that admits some variants and versions alone |
 | `UuidParserBuilder::variants(&[..])`, `versions(&[..])`, `build()` | The options, each a `const fn`, and the parser or a `BuildError` |
@@ -100,12 +111,12 @@ as its field's name says, though section 5.1 calls it the least significant.
 
 ## What it refuses
 
-A read that refuses gives a `UuidError`, which is one of two:
+A read that refuses gives a `UuidParserError`, which is one of two:
 
 | | What it holds |
 |---|---|
 | `Syntax` | a `reason`, and an `index` in bytes |
-| `Constraint` | the `constraint`, which is the option broken, and the `uuid` that was read |
+| `Constraint` | the `constraint`, which is the option broken, and nothing of the UUID |
 
 | `Reason` | What is wrong | `index` |
 |---|---|---|
@@ -119,13 +130,16 @@ it for a digit at 0. Every byte before the index is ASCII, so the index is the s
 language of the project, whatever unit it counts. A byte beyond ASCII is never a digit nor a hyphen.
 
 The reason and the index are the same in every port, and the message is this port's own. A refusal
-of the syntax holds nothing of the text, so it is safe to log. These enums may gain a member, so a
-`match` has an arm for the rest. To ask only whether a text is a UUID, `.is_ok()` answers.
+holds nothing of the input, so it is safe to log: its message states the reason and the index, and
+no byte of the text. A caller who shows its text quotes it itself, and one who wants the UUID that
+a parser refused reads the text with `parse`. A minor version may add a reason or a
+constraint; a caller that matches every one keeps a default arm. To ask only whether a text is a
+UUID, `.is_ok()` answers.
 
 ## A parser of some variants and versions
 
 ```rust
-use ltr8_uuid::{Constraint, UuidError, UuidParser, Variant};
+use ltr8_uuid::{Constraint, UuidParser, UuidParserError, Variant};
 
 // A parser with options is built where the program is compiled, and held in a `static`.
 static RANDOM: UuidParser =
@@ -137,9 +151,12 @@ static RANDOM: UuidParser =
 fn main() {
     assert!(RANDOM.parse("919108f7-52d1-4320-9bac-f847db4148a8").is_ok()); // version 4
 
-    // A UUID of another version is refused for the option, and names the UUID.
+    // A UUID of another version is refused for the option, and names the option.
     let refusal = RANDOM.parse("c232ab00-9414-11ec-b3c8-9f6bdeced846").unwrap_err();
-    assert!(matches!(refusal, UuidError::Constraint { constraint: Constraint::Versions, .. }));
+    assert!(matches!(
+        refusal,
+        UuidParserError::Constraint { constraint: Constraint::Versions, .. }
+    ));
 
     // The Nil UUID has no version, so `versions` refuses it. `variants` is judged first.
     assert!(RANDOM.parse("00000000-0000-0000-0000-000000000000").is_err());
@@ -189,9 +206,9 @@ installs it.
 
 ## Issues and contributions
 
-Every port of the project answers the same questions, and the same version number means the same
-answers in each, but for the
-[differences the hub lists](https://github.com/ltr8-io/ltr8-uuid/blob/main/docs/differences.md).
+Every port of the project answers the same questions. The ports agree on `MAJOR.MINOR`, and the
+patch is each port's own, so every port at `1.0.x` gives the answers of the suite at `1.0`, but for
+the [differences the hub lists](https://github.com/ltr8-io/ltr8-uuid/blob/main/docs/differences.md).
 
 A problem with this library, or with the project, is reported at the hub's
 [issues](https://github.com/ltr8-io/ltr8-uuid/issues), whichever port it concerns. Pull requests

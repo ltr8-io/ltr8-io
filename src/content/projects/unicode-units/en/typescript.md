@@ -3,7 +3,7 @@ title: "@ltr8/unicode-units"
 description: "@ltr8/unicode-units is a TypeScript library for measuring and judging text in Unicode's units: a text's length and its bounds in code points, UTF-8 octets and UTF-16 units; UTF-8 judged and decoded strictly, refused with a reason and a position and never replaced with U+FFFD; positions converted between a string's index and a count of code points; and a text quoted so that a message its caller writes can carry it safely."
 source:
   repository: ltr8-unicode-units-typescript
-  ref: "v1.0.0"
+  ref: "v1.0.0-4-g4e52727"
   path: README.md
 ---
 
@@ -17,7 +17,11 @@ It is the TypeScript port of the ltr8-unicode-units project, one library in seve
 whose hub is [ltr8-io/ltr8-unicode-units](https://github.com/ltr8-io/ltr8-unicode-units). The
 documentation of the ltr8 libraries is published at https://ltr8.io.
 
-Nothing is released yet.
+The current release is 1.0.0, on npm:
+
+```sh
+npm install @ltr8/unicode-units
+```
 
 ## Use
 
@@ -237,4 +241,4 @@ without it.
 
 Copyright (c) 2026, [Litterat Pty Ltd](https://litterat.io).
 
-Apache License 2.0; see [LICENSE](https://github.com/ltr8-io/ltr8-unicode-units-typescript/blob/v1.0.0/LICENSE).
+Apache License 2.0; see [LICENSE](https://github.com/ltr8-io/ltr8-unicode-units-typescript/blob/main/LICENSE).

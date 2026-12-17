@@ -3,7 +3,7 @@ title: "@ltr8/bytes"
 description: "@ltr8/bytes is a TypeScript library for the base encodings of RFC 4648: base64, base64url, base32 and base16, in which octets are carried as text where only text can go."
 source:
   repository: ltr8-bytes-typescript
-  ref: "9852548"
+  ref: "v1.0.0"
   path: README.md
 ---
 
@@ -15,7 +15,11 @@ It is the TypeScript port of the ltr8-bytes project, one library in several lang
 is [ltr8-io/ltr8-bytes](https://github.com/ltr8-io/ltr8-bytes). The documentation of the ltr8
 libraries is published at https://ltr8.io.
 
-Nothing is released yet.
+The current release is 1.0.0, on npm:
+
+```sh
+npm install @ltr8/bytes
+```
 
 ## Use
 
@@ -37,10 +41,12 @@ bytesRefusal('TW-u', 'BASE64'); // { reason: 'CHARACTER', index: 2 }
 ```
 
 The value is the octets, the host's `Uint8Array`, and the library defines no type for it. Every
-array returned is new and the caller's, and every array given is read and not kept. An array
-given must be a `Uint8Array` of the realm the library runs in: one made in an iframe or a `node:vm`
-context is refused with a `TypeError`, and `new Uint8Array(octets)` makes one that is read. The encodings
-are the four strings of `BYTES_ENCODINGS`: `'BASE64'`, `'BASE64URL'`, `'BASE32'` and `'BASE16'`.
+array returned is new and the caller's, and every array given is read and not kept. An array given
+must be a `Uint8Array` of the realm the library runs in: one made in an iframe or a `node:vm`
+context is refused with a `TypeError`, and `new Uint8Array(octets)` makes one that is read. The
+encodings are the four strings of `BYTES_ENCODINGS`: `'BASE64'`, `'BASE64URL'`, `'BASE32'` and
+`'BASE16'`. A minor version may add an encoding; a caller that matches every encoding keeps a
+default case.
 
 A parser admits only some numbers of octets, and judges the number before it decodes anything:
 
@@ -48,7 +54,7 @@ A parser admits only some numbers of octets, and judges the number before it dec
 const sha256 = bytesParser('BASE64', { length: 32 });
 sha256.parse('47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU='); // 32 octets
 sha256.tryParse('TWFu'); // undefined: 3 octets
-sha256.refusal('TWFu'); // { constraint: 'LENGTH', count: 3 }
+sha256.refusal('TWFu'); // { constraint: 'LENGTH', count: 3, bound: 32 }
 ```
 
 `bytesParser` takes `minLength`, `maxLength` and `length`, and throws a `RangeError` for options
@@ -61,7 +67,7 @@ frozen, and each of its functions may be called apart from it.
 | --------------- | ------------------- | --------------------- | ---------------------------------------------- |
 | Any of the four | 16,777,216 (16 MiB) | 134,217,728 (128 MiB) | octets decoded, and not characters of the text |
 
-The limits are this library's and no standard's. A parser takes a longer text:
+The bounds are this library's and no standard's. A parser takes a longer text:
 
 ```ts
 const parser = bytesParser('BASE64', { maxLength: 64 * 1024 * 1024 });
@@ -69,13 +75,13 @@ parser.parse(text); // of up to 64 MiB of octets
 bytesParser('BASE64', { length: 20 * 1024 * 1024 }); // an exact length needs no maxLength
 ```
 
-A text of more octets than the greatest limit is for a decoder of one's own, read a piece at a time.
+A text of more octets than the greatest bound is for a decoder of one's own, read a piece at a time.
 
-The number of octets is known from the size of the text and its padding, so a text past the limit is
-refused before any of it is read, and may be of the encoding or not. It is refused for the constraint
-`MAX_LENGTH`: a `BytesConstraintError`, whose message says
+The number of octets is known from the size of the text, in code points, and its padding, so a text
+past the bound is refused before any of it is read, and may be of the encoding or not. It is refused
+for the constraint `MAX_LENGTH`: a `BytesConstraintError`, whose message says
 `16777217 octets are more than maxLength 16777216`. A refusal tells it from a malformed text:
-`'constraint' in refusal`. Only a read is limited: `bytesText` writes any number of octets.
+`'constraint' in refusal`. Only a read is bounded: `bytesText` writes any number of octets.
 
 ## What it reads, and what it refuses
 
@@ -103,17 +109,45 @@ names a position, an `index` in UTF-16 units, as `String.prototype.at` takes it:
 | `PADDING`   | padding that cannot end the text                          | its first `=`, in its quantum |
 | `TRAILING`  | a character after the padding, in base64 and base64url    | the first character after it  |
 
+A minor version may add a reason; a caller that matches every reason keeps a default case.
+
 A text whose number of octets is refused is a `BytesConstraintError`, a `RangeError`, with the
-`constraint` and the `count` of octets. `bytesRefusal`, and a parser's `refusal`, answer
-the same as frozen data and make no error; `tryParseBytes` and `isValidBytes` throw nothing,
-whatever they are given.
+`constraint`, the `count` of octets, and the `bound`, the `minLength`, `maxLength` or `length` it
+was held to. A minor version may add a constraint; a caller that matches every constraint keeps a
+default case. `bytesRefusal`, and a parser's `refusal`, answer the same as frozen data and make no
+error; `tryParseBytes` and `isValidBytes` throw nothing, whatever they are given.
+
+Either error is a `BytesParserError`, the type `BytesSyntaxError | BytesConstraintError`, and
+`isBytesParserError(e)` tells one from any other value: what catching every refusal of a read, and
+no other error, asks. `instanceof` narrows the union to each kind. No refusal of this library is a
+limit, the kind no option moves: a `maxLength` may be raised to 128 MiB, and a text past even that
+is refused as `MAX_LENGTH`, its `bound` the figure. A minor version may add a kind of refusal, as
+it may a reason, so a caller that narrows over the kinds keeps a default arm.
+
+```ts
+try {
+  bytesParser('BASE64', { length: 32 }).parse(text);
+} catch (e) {
+  if (!isBytesParserError(e)) throw e;
+  if (e instanceof BytesSyntaxError) report(e.reason, e.index);
+  else if (e instanceof BytesConstraintError) report(e.constraint, e.bound);
+  else report('refused');
+}
+```
+
+A refusal holds nothing of the text, which is often a key or a token, and is safe to log. Its
+message states the encoding, the reason, the index and a count, such as
+`expected a base64 character at index 6`; no field of an error or of a refusal as data holds the
+text or a character of it, and no error has a cause. A caller that shows the text quotes it itself,
+with `quote` of [`@ltr8/unicode-units`](https://www.npmjs.com/package/@ltr8/unicode-units).
 
 ## Requirements
 
 - Node 24 or later, or a current browser. The library uses no Node built-in and no DOM API.
-- No dependencies.
-- ESM and CommonJS builds, with type declarations for each. A read returns `Uint8Array<ArrayBuffer>`,
-  which the declarations need TypeScript 5.7 or later for.
+- One dependency, `@ltr8/unicode-units`, of the same family, which counts a text in code points.
+  Nothing outside the family.
+- ESM and CommonJS builds, with type declarations for each. A read returns
+  `Uint8Array<ArrayBuffer>`, which the declarations need TypeScript 5.7 or later for.
 
 ## Building
 
@@ -131,8 +165,9 @@ npm run smoke            # packs, installs into a throwaway project, imports it 
 
 ## Issues and contributions
 
-Every port of the project answers the same questions, and the same version number means the same
-answers in each, but for the
+Every port of the project answers the same questions. The ports agree on `MAJOR.MINOR`, and the
+patch is each port's own: every port at one `MAJOR.MINOR` has the same surface and gives the same
+answers, but for the
 [differences the hub lists](https://github.com/ltr8-io/ltr8-bytes/blob/main/docs/differences.md).
 
 A problem with this library, or with the project, is reported at the hub's
@@ -151,4 +186,4 @@ include octets. It knows nothing of TSON and is useful without it.
 
 Copyright (c) 2026, [Litterat Pty Ltd](https://litterat.io).
 
-Apache License 2.0; see [LICENSE](https://github.com/ltr8-io/ltr8-bytes-typescript/blob/main/LICENSE).
+Apache License 2.0; see [LICENSE](https://github.com/ltr8-io/ltr8-bytes-typescript/blob/v1.0.0/LICENSE).

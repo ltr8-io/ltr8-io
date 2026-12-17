@@ -1,27 +1,40 @@
 ---
 title: "ltr8-bytes"
-description: "ltr8-bytes is a Rust library that reads and writes the base encodings of RFC 4648: base64, base64url, base32 and base16. It reads a text strictly, as the RFC requires, and refuses it with a reason and a place. It has no dependency, needs no standard library, and uses no unsafe."
+description: "ltr8-bytes is a Rust library that reads and writes the base encodings of RFC 4648: base64, base64url, base32 and base16. It reads a text strictly, as the RFC requires, and refuses it with a reason and a place. Its one dependency is ltr8-unicode-units 1.0, which counts code points. It needs no standard library but needs alloc, since ltr8-unicode-units does, and uses no unsafe."
 source:
   repository: ltr8-bytes-rust
-  ref: "7280f6a"
+  ref: "v1.0.0"
   path: README.md
 ---
 
 `ltr8-bytes` is a Rust library that reads and writes the base encodings of
 [RFC 4648](https://www.rfc-editor.org/rfc/rfc4648): base64, base64url, base32 and base16. It reads
-a text strictly, as the RFC requires, and refuses it with a reason and a place. It has no
-dependency, needs no standard library, and uses no `unsafe`.
+a text strictly, as the RFC requires, and refuses it with a reason and a place. Its one dependency
+is [ltr8-unicode-units](https://crates.io/crates/ltr8-unicode-units) 1.0, which counts code points.
+It needs no standard library but needs `alloc`, since ltr8-unicode-units does, and uses no
+`unsafe`.
 
 It is the Rust port of the ltr8-bytes project, one library in several languages, whose hub is
 [ltr8-io/ltr8-bytes](https://github.com/ltr8-io/ltr8-bytes). The documentation of the ltr8 libraries
 is published at https://ltr8.io.
 
-Nothing is released yet.
+## Install
+
+```sh
+cargo add ltr8-bytes
+```
+
+Or in `Cargo.toml`:
+
+```toml
+[dependencies]
+ltr8-bytes = "1.0"
+```
 
 ## Use
 
 ```rust
-use ltr8_bytes::{BytesError, BytesParser, Constraint, Encoding, Reason};
+use ltr8_bytes::{BytesParser, BytesParserError, Constraint, Encoding, Reason};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     // The octets are a `Vec<u8>`, and a text is a `str` or any bytes.
@@ -37,11 +50,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // A text refused says why, and where in bytes.
     assert!(matches!(
         Encoding::Base64.parse("Zm9v YmFy"),
-        Err(BytesError::Syntax { reason: Reason::Length, index: None, .. })
+        Err(BytesParserError::Syntax { reason: Reason::Length, index: None, .. })
     ));
     assert!(matches!(
         Encoding::Base64.parse("Zm9 YmFy"),
-        Err(BytesError::Syntax { reason: Reason::Character, index: Some(3), .. })
+        Err(BytesParserError::Syntax { reason: Reason::Character, index: Some(3), .. })
     ));
 
     // A parser with a length: a key of 16 octets, in a `static` if the program likes.
@@ -52,7 +65,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     assert!(KEY.parse("AAECAwQFBgcICQoLDA0ODw==").is_ok());
     assert!(matches!(
         KEY.parse("AAECAwQFBgcICQoLDA0="),
-        Err(BytesError::Constraint { constraint: Constraint::Length, count: 14, .. })
+        Err(BytesParserError::Constraint { constraint: Constraint::Length, count: 14, .. })
     ));
     assert!(!KEY.is_valid("AAECAwQFBgcICQoLDA0="));
     Ok(())
@@ -68,14 +81,14 @@ itself.
 | Name | What it does |
 |---|---|
 | `Encoding` | One of `Base64`, `Base64Url`, `Base32` and `Base16`; `Encoding::ALL`, a slice, has them in the RFC's order |
-| `Encoding::parse(text)` | Reads a text to its octets, or refuses it with a `BytesError` |
+| `Encoding::parse(text)` | Reads a text to its octets, or refuses it with a `BytesParserError` |
 | `Encoding::is_valid(text)` | Whether `parse` reads it, and makes no octets |
 | `Encoding::text(octets)` | The text of octets, padded |
 | `BytesParser::new(encoding)` | The parser with no option set, which `Encoding::parse` reads with |
 | `BytesParser::builder(encoding)` | Begins a parser with options: `length(n)`, `min_length(n)`, `max_length(n)`, then `build()` |
 | `BytesParser::parse(text)`, `is_valid(text)` | The same two reads, under the options |
 | `BytesParser::violation(octets)` | The `Constraint` that a number of octets breaks, or `None` |
-| `BytesError` | `Syntax { reason, index }` or `Constraint { constraint, count }` |
+| `BytesParserError` | The base of every refusal of a parse: `Syntax { reason, index }` or `Constraint { constraint, count, bound }` |
 | `Reason` | `Length`, `Character`, `Padding`, `Trailing` |
 | `Constraint` | `MinLength`, `MaxLength`, `Length` |
 | `BuildError` | Options that make no parser, with a message that says why |
@@ -84,7 +97,8 @@ A text is anything that gives its bytes, borrowed: a `str`, a `String`, a slice 
 that may be no UTF-8. A range of a larger text is read from a slice of it, and nothing is copied.
 An index counts bytes from the start of what is given, and stands before a character. Where the
 text is UTF-8, the same text gives the same answer as `str` and as bytes. `BytesParser` is `Copy`
-and `const`, and the enums are `#[non_exhaustive]`, so a `match` has an arm for the rest.
+and `const`. The enums are `#[non_exhaustive]`: a minor version may add a reason, a constraint or
+an encoding, and a caller that matches every one keeps a default arm.
 
 ## What is read
 
@@ -108,10 +122,12 @@ lower case.
 
 A text is judged in this order, and refused for the first thing wrong:
 
-1. **The options**, from the size of the text and before any character is read (below).
-2. **The length**, in characters, which has to be a whole number of quanta. A character is a byte
-   but for those from 0x80 to 0xBF, which continue one, so that a text that is no UTF-8 is counted
-   as one that is.
+1. **The options**, from the size of the text and, where the size does not settle them, its code
+   points: a text that they admit at every count its size allows is not read for them (below).
+2. **The length**, in characters, which has to be a whole number of quanta. A character is a code
+   point, and each maximal subpart of an ill-formed sequence of UTF-8 (the Unicode Standard, section
+   3.9) is one, as ltr8-unicode-units counts it: `E2 82` is one character, and `ED A0 80`, the
+   octets of an encoded surrogate, three.
 3. In base32, **the run of `=` that ends the text**.
 4. **Each character, from the left.**
 
@@ -125,7 +141,7 @@ A text is judged in this order, and refused for the first thing wrong:
 Base32 gives no `Trailing`, and base16 only `Length` and `Character`. The reason and the index name
 the same place in every port of the project, and here the index counts bytes, where another port's
 may count another unit. The message is this port's own and holds nothing of the text,
-so a `BytesError` is safe to log.
+so a `BytesParserError` is safe to log.
 
 ## The limits
 
@@ -150,19 +166,26 @@ fn main() -> Result<(), ltr8_bytes::BuildError> {
     let small = BytesParser::builder(Encoding::Base64).max_length(2).build()?;
     assert!(matches!(
         small.parse("TWFu"),
-        Err(ltr8_bytes::BytesError::Constraint { constraint: Constraint::MaxLength, count: 3, .. })
+        Err(ltr8_bytes::BytesParserError::Constraint {
+            constraint: Constraint::MaxLength,
+            count: 3,
+            ..
+        })
     ));
     Ok(())
 }
 ```
 
-The number of octets is counted from the size of the text: its bytes, less the `=` that end it, up
-to two in base64 and base64url, six in base32 and none in base16, that many characters of 6, 6, 5
-and 4 bits to the whole octet. For a text of the encoding that is the number of octets read. For
-any other it decides alone whether the options or the form refuse it. So a text past a limit is
-refused without being read, whatever its size, and a `BytesError::Constraint` names the option
+The number of octets is counted from the size of the text: its code points, less the `=` that end
+it, up to two in base64 and base64url, six in base32 and none in base16, that many characters of 6,
+6, 5 and 4 bits to the whole octet. For a text of the encoding that is the number of octets read.
+For any other it decides alone whether the options or the form refuse it. A text of n bytes holds
+n/4 code points at least and n at most, so a text that the options admit at both is judged from its
+length and its last six bytes, and is not read for them. A text that an option refuses, or that
+falls between, is counted once, which reads it, since the refusal states the number. A
+`BytesParserError::Constraint` names the option
 broken, the first of `MinLength`, `MaxLength` and `Length`, and the number counted. A malformed
-text is a `BytesError::Syntax`, and the two are told apart by the variant.
+text is a `BytesParserError::Syntax`, and the two are told apart by the variant.
 
 Options that admit nothing make no parser, and `build` says why in a `BuildError`: an option above
 128 MiB, a `min_length` above the `max_length` set or by default, and a `length` outside them. A
@@ -182,26 +205,35 @@ text of 171 to 256 MiB. The times of one run move by a tenth or more with the lo
 
 | | base64 | base32 | base16 |
 |---|---:|---:|---:|
-| `parse`, time a byte of the text | 0.81 ns | 0.68 ns | 0.57 ns |
-| `is_valid`, time a byte of the text | 0.60 ns | 0.53 ns | 0.56 ns |
-| `text`, time a byte of the text | 0.48 ns | 0.55 ns | 0.31 ns |
+| `parse`, time a byte of the text | 0.63 ns | 0.53 ns | 0.43 ns |
+| `is_valid`, time a byte of the text | 0.43 ns | 0.35 ns | 0.42 ns |
+| `text`, time a byte of the text | 0.47 ns | 0.53 ns | 0.26 ns |
 | `parse`, memory beyond the text | 128 MiB | 128 MiB | 128 MiB |
 | `is_valid`, memory beyond the text | none | none | none |
 
-A text past a limit costs a comparison on its length and its last six bytes, 3 to 4 ns whatever its
-size, timed over two million calls on a text of zero bytes that is never touched, with the answer
-shown after the clock stops. A test holds the answer for 1 GiB of them, and a test holds no clock,
-so the cost is measured and not tested. A text within a limit that is malformed costs the count of
-its length first, about 0.14 ns a byte, and then what is read before the fault: one at the first
-character is refused after the count, and one at the last character reads the whole text. `parse`
-reserves the octets that the size says once the length is right, so the `Vec` it answers has exactly
-that capacity.
+A text within the limits costs a comparison on its length and its last six bytes. A text past a
+limit is counted in code points, since the refusal states the number: 0.31 ns a byte, so 55 ms for
+the 179 MB of base64 that is one octet past 128 MiB, 66 ms for base32 and 84 ms for base16, timed
+over 20 calls on a text of zero bytes with the answer shown after the clock stops. A test holds the
+answer for 1 GiB of them, and a test holds no clock, so the cost is measured and not tested.
+
+A text that is of the encoding is ASCII, so its code points are its bytes and a read does not count
+them: it scans, and only a text that is refused is counted, to tell a refusal for the length from
+one for a fault. A text whose size is no whole number of quanta is counted first, and any other is
+counted after the scan finds a fault in it, so a text with a fault at the first character costs the
+scan to it and then the count, and one at the last character reads the whole text and counts it.
+`is_valid` judges the options from the size alone, since a text that it accepts is ASCII, so it
+reads nothing of a text that an option refuses. A test holds with a counter that an accepted text
+is not counted, and that `is_valid` counts no text for a limit. `parse` reserves the octets that the
+size says before it scans, so the `Vec` it answers has exactly that capacity.
 
 ## Requirements
 
 - Rust 1.85 or later, edition 2024.
-- The library needs `alloc` and not the standard library, and builds for `thumbv7m-none-eabi`. It
-  has no dependency.
+- The library needs `alloc` and not the standard library, and builds for `thumbv7m-none-eabi`.
+  ltr8-unicode-units 1.0, with its default `alloc` feature, which this crate keeps, declares
+  `extern crate alloc`, so a `no_std` program that uses this library needs a global allocator
+  through it as well. Its one dependency is ltr8-unicode-units 1.0.
 
 ## Building
 
@@ -222,9 +254,10 @@ in three runs on macOS. The suite is read from the hub at the commit the script 
 
 ## Issues and contributions
 
-Every port of the project answers the same questions, and the same version number means the same
-answers in each, but for the
-[differences the hub lists](https://github.com/ltr8-io/ltr8-bytes/blob/main/docs/differences.md).
+Every port of the project answers the same questions. The ports agree on `MAJOR.MINOR`, and the
+patch is each port's own, so every port at `1.0.x` gives the answers of the suite at `1.0`, but for
+the [differences the hub
+lists](https://github.com/ltr8-io/ltr8-bytes/blob/main/docs/differences.md).
 
 A problem with this library, or with the project, is reported at the hub's
 [issues](https://github.com/ltr8-io/ltr8-bytes/issues), whichever port it concerns. Pull requests

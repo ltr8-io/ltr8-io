@@ -3,7 +3,7 @@ title: "@ltr8/iregex"
 description: "@ltr8/iregex is a TypeScript implementation of I-Regexp, the interoperable regular expression format of RFC 9485. It parses a pattern against the RFC's grammar and tests whether a whole string matches it."
 source:
   repository: ltr8-iregex-typescript
-  ref: v1.0.1-rc.0-2-g2fb6944
+  ref: "v1.1.0"
   path: README.md
 ---
 
@@ -21,14 +21,15 @@ It is not JavaScript's `RegExp`, and does not wrap it. `RegExp` accepts a large 
 matches some shared constructs differently and backtracks; this library refuses everything outside
 the RFC's grammar. It does not search within a string, capture groups or replace text.
 
-It is the TypeScript counterpart of the Java library
-[ltr8-iregex](https://github.com/ltr8-io/ltr8-iregex-java), and refuses and matches as that library
-does.
+It is the TypeScript port of ltr8-iregex, one library in several languages, whose hub is
+[ltr8-io/ltr8-iregex](https://github.com/ltr8-io/ltr8-iregex). Every port refuses and matches
+alike, by RFC 9485 and the project's conformance suite, and no port is the reference: the RFC is.
 
 ## Requirements
 
 - Node 24 or later, or a current browser. The library uses no Node built-in and no DOM API.
-- No dependencies.
+- One dependency, `@ltr8/unicode-units`, of the same family, which counts a pattern's code points.
+  Nothing outside the family.
 - ESM and CommonJS builds, with type declarations for each.
 
 ```
@@ -56,26 +57,109 @@ try {
 } catch (error) {
   if (error instanceof IRegexSyntaxError) {
     error.position; // 0
-    error.description; // '\d' is not a valid I-Regexp escape
-    error.message; // '\d' is not a valid I-Regexp escape (at position 0 in "\d{4}")
+    error.description; // invalid I-Regexp escape
+    error.message; // invalid I-Regexp escape (at position 0)
+  }
+}
+```
+
+A refusal is of one of three kinds, and `isIRegexParserError` answers whether an error is any of
+them: an `IRegexSyntaxError`, for text that is no I-Regexp; an `IRegexConstraintError`, for a
+pattern whose length an option refuses, which moving the option admits; and an `IRegexLimitError`,
+for a pattern past one of the library's limits, which no option moves. A minor version may add a
+kind of refusal, so a caller that matches every kind keeps a default case:
+
+```ts
+import {
+  IRegexConstraintError,
+  IRegexLimitError,
+  IRegexSyntaxError,
+  isIRegexParserError,
+  parseIRegex,
+} from '@ltr8/iregex';
+
+try {
+  parseIRegex(pattern);
+} catch (error) {
+  if (!isIRegexParserError(error)) throw error;
+  if (error instanceof IRegexSyntaxError) {
+    // the text must change
+  } else if (error instanceof IRegexConstraintError) {
+    error.bound; // the minLength or maxLength the pattern was held to
+  } else if (error instanceof IRegexLimitError) {
+    error.limit; // 'EXPANSION', 'NESTING' or 'QUANTITY'
+    error.bound; // 200000, 1000 or 2147483647
+  } else {
+    // a kind a later minor version adds
   }
 }
 ```
 
 ## The public surface
 
-| Task                                 | Export and member                                        |
-| ------------------------------------ | -------------------------------------------------------- |
-| Parse a pattern                      | `parseIRegex(pattern)`, throwing `IRegexSyntaxError`     |
-| Parse, judging `\p{..}` by your data | `parseIRegex(pattern, generalCategory)`                  |
-| Test a whole string                  | `IRegex.matches(input)`                                  |
-| Get the source back                  | `IRegex.pattern`                                         |
-| Where and why a pattern was refused  | `IRegexSyntaxError.position`, `description`, `message`   |
-| The pattern refused, whole           | `IRegexSyntaxError.pattern`                              |
-| The type of a source of categories   | `GeneralCategorySource`, `(codePoint: number) => string` |
+| Task                                 | Export and member                                                       |
+| ------------------------------------ | ----------------------------------------------------------------------- |
+| Parse a pattern                      | `parseIRegex(pattern)`, throwing an `IRegexParserError`                 |
+| Parse, judging `\p{..}` by your data | `parseIRegex(pattern, generalCategory)`                                 |
+| Parse with options                   | `iregexParser({ … })`, then `IRegexParser.parse(pattern)`               |
+| Test a whole string                  | `IRegex.matches(input)`                                                 |
+| Get the source back                  | `IRegex.pattern`                                                        |
+| Whether an error is any refusal      | `isIRegexParserError(error)`, and the type `IRegexParserError`          |
+| Where and why a pattern was refused  | `IRegexSyntaxError.position`, `description`, `message`                  |
+| Why a pattern's length was refused   | `IRegexConstraintError.constraint`, `bound`, `description`, `message`   |
+| Which limit a pattern passed, where  | `IRegexLimitError.limit`, `bound`, `position`, `description`, `message` |
+| The type of a source of categories   | `GeneralCategorySource`, `(codePoint: number) => string`                |
 
-That is the whole of it: one function, one error class and two types. The syntax tree and the
-compiled automaton are not exported.
+That is the whole of it, with the type `IRegexParserOptions`: three functions, three error classes
+and five types. The syntax tree and the compiled automaton are not exported.
+
+## The length of a pattern
+
+| What is parsed | Greatest length by default | Upper bound |
+| -------------- | -------------------------: | ----------: |
+| A pattern      |                      1,024 |       8,192 |
+
+The bound is this library's, and not RFC 9485's, which gives a pattern no greatest length. It
+protects a program that takes patterns from elsewhere and sets no bound of its own. A length is the
+pattern's in code points, whatever the language of the port, so that every port refuses the same
+patterns: every character is one, a supplementary character as much as a character of ASCII, and a
+lone surrogate is one. A caller who needs longer patterns makes a parser that admits them, once, and
+parses any number with it:
+
+```ts
+import { iregexParser } from '@ltr8/iregex';
+
+const parser = iregexParser({ maxLength: 4096 });
+const skus = parser.parse(longPattern); // up to 4,096 code points
+```
+
+- `maxLength` is an integer from 1 to 8,192, and `minLength`, 0 by default, one from 0 to the
+  `maxLength`. `iregexParser` throws a `RangeError` for any other number, and a `TypeError` for what
+  is no number. `generalCategory` is the [source of categories](#supplying-the-categories).
+- **A pattern of a refused length is not malformed**, so its refusal is another error.
+  `IRegexConstraintError` names the option that refused it, `'MIN_LENGTH'` or `'MAX_LENGTH'`,
+  carries as `bound` the length in code points the pattern was held to, and has no position. A
+  minor version may add a constraint; a caller that matches every constraint keeps a default case.
+  It extends `RangeError`, and neither it nor `IRegexSyntaxError` extends the other:
+
+  ```ts
+  try {
+    parseIRegex('a'.repeat(1025));
+  } catch (error) {
+    if (error instanceof IRegexConstraintError) {
+      error.constraint; // 'MAX_LENGTH'
+      error.bound; // 1024
+      error.description; // pattern is longer than the maximum length of 1024 in code points
+    }
+  }
+  ```
+
+- **The length is judged first**, and then the grammar and the library's three
+  [limits](#rules-a-newcomer-meets): on how far a pattern expands, how deeply it nests and how large
+  a quantifier's count is. No option raises those.
+- **A pattern past 8,192 is not read by this library**, and no value lifts the bound. It takes a
+  parser of one's own.
+- An input to `matches` has no bound.
 
 ## Conformance to RFC 9485
 
@@ -207,41 +291,53 @@ the function throws propagates from `matches`.
 
 - **Parse once, match many.** `parseIRegex` validates the pattern and compiles it to an automaton
   that every `matches` reuses. An `IRegex` holds nothing a match changes.
-- **Errors come only from `parseIRegex`.** `matches` never throws `IRegexSyntaxError`. `position`
-  is the index, counted in code points from 0, of the first code point of the construct refused:
-  the `\` of an escape, the `[` of a class, the `(` of a group, the first character of a class
-  range, the quantifier of a piece. A construct cut short by the end of the pattern is reported at
-  its start. `description` is the reason alone; `message` adds the position and the pattern.
+- **Errors come only from a parse.** `matches` throws no `IRegexParserError`. `position`, of a
+  syntax error or a limit error, is the index, counted in code points from 0, of the first code
+  point of the construct refused: the `\` of an escape, the `[` of a class, the `(` of a group, the
+  first character of a class range, the quantifier of a piece. A construct cut short by the end of
+  the pattern is reported at its start. `description` is the kind of fault alone; `message` adds the
+  position.
 - **`position` counts code points, not UTF-16 units.** A pattern holding a supplementary character
   before the refusal has a `position` smaller than the index a `string` method would use.
-- **A refusal's message can be logged whatever the pattern.** `message` shows a pattern longer than
-  64 code points as the 64 around the position refused, each end cut off marked `...`, and shows a
-  control character (U+0000 to U+001F, U+007F to U+009F), U+2028, U+2029, a bidirectional control
-  (U+061C, U+200E, U+200F, U+202A to U+202E, U+2066 to U+2069) or a lone surrogate as `\uXXXX`, in
-  the pattern and in the description alike, so a pattern cannot break, forge or reorder a line of a
-  log. `pattern` is the pattern exactly as passed:
+- **A refusal holds nothing of the pattern**, so it can be logged whatever the pattern holds. No
+  message, field or cause of any of the three errors holds a character of the pattern or a value
+  made from it, such as a quantifier's bounds or a category's name, so a pattern cannot break,
+  forge or reorder a line of a log through it. A syntax error's `description` names the kind of
+  fault, one of a fixed set that every port gives, and its `message` is the description and the
+  position, as a limit error's is. A constraint error's `message` is its description, which states
+  the bound. A caller that shows the pattern beside a refusal keeps the pattern it passed and quotes
+  it itself, with `quote` of `@ltr8/unicode-units`:
 
   ```ts
+  import { quote } from '@ltr8/unicode-units';
+
+  const pattern = 'ok\n\\d';
   try {
-    parseIRegex('ok\n\\d');
+    parseIRegex(pattern);
   } catch (error) {
     if (error instanceof IRegexSyntaxError) {
-      error.message; // '\d' is not a valid I-Regexp escape (at position 3 in "ok\u000A\d")
-      error.pattern; // 'ok\n\\d', its line feed included
+      error.message; // invalid I-Regexp escape (at position 3)
+      `${error.message} in ${quote(pattern)}`; // ... in "ok\u000A\u005Cd"
     }
   }
   ```
 
-- **A pattern that expands too far is refused at parse.** A bounded quantifier is compiled by
-  repeating its atom, and the automaton may hold at most 200,000 instructions, the final accepting
-  one included; RFC 9485 allows an implementation to limit bounded quantifiers. A character, `.`, a
-  class or a category escape is one instruction, so `a{199999}` is the longest run of one
-  character, and `a{200000}`, `a{0,1000000}` and `(a{1000}){1000}` are refused ("pattern expands to
-  too many states to compile") at the quantifier whose repetition crosses the limit. The limit is
-  fixed. A quantity above 2,147,483,647 is refused too.
-- **A pattern that nests too deeply is refused at parse.** Groups nest at most 1,000 deep; a deeper
-  pattern is refused ("groups are nested too deeply") at the `(` that passes the limit. The limit
-  is fixed. Neither `parseIRegex` nor `matches` takes more of the call stack for a longer or more
+- **A pattern past a limit is refused at parse, as an `IRegexLimitError`.** The library has three
+  limits, which no option moves: a pattern past one may be an I-Regexp that another reader reads.
+  `limit` names which, `bound` is its figure, and `position` is where the pattern passes it.
+- **A pattern that expands too far is refused** for the limit `'EXPANSION'`. A bounded quantifier
+  is compiled by repeating its atom, and the automaton may hold at most 200,000 instructions, the
+  final accepting one included; RFC 9485 allows an implementation to limit bounded quantifiers. A
+  character, `.`, a class or a category escape is one instruction, so `a{199999}` is the longest
+  run of one character, and `a{200000}`, `a{0,1000000}` and `(a{1000}){1000}` are refused
+  ("pattern expands to too many states to compile") at the quantifier whose repetition crosses the
+  limit.
+- **A quantity above 2,147,483,647 is refused** for the limit `'QUANTITY'` ("quantifier is too
+  large"), at its quantifier. A quantifier whose bounds are out of order, `a{2,1}`, is a syntax
+  error and no limit.
+- **A pattern that nests too deeply is refused** for the limit `'NESTING'`. Groups nest at most
+  1,000 deep; a deeper pattern is refused ("groups are nested too deeply") at the `(` that passes
+  the limit. Neither `parseIRegex` nor `matches` takes more of the call stack for a longer or more
   deeply nested pattern.
 - **Matching is linear in the input, at a cost per character the expansion limit bounds.** There is
   no backtracking, so no pattern makes matching worse than linear, but each character of the input
@@ -267,23 +363,41 @@ npm ci
 npm run typecheck
 npm run lint
 npm run format:check
+scripts/fetch-suite.sh   # the project's conformance suite, into .suite/
 npm test
 npm run build            # tsup: ESM, CommonJS and declarations into dist/
 npm run check:package    # publint and are-the-types-wrong over the packed archive
 npm run smoke            # packs, installs into a throwaway project, imports it both ways
 ```
 
+## Issues and contributions
+
+This library is the TypeScript port of the ltr8-iregex project, whose hub is
+[ltr8-io/ltr8-iregex](https://github.com/ltr8-io/ltr8-iregex). Every port refuses and matches
+alike. The ports agree on `MAJOR.MINOR`, and the patch is each port's own: every port at one
+`MAJOR.MINOR` has the same surface and the same behaviour. The hub keeps the project's
+conformance suite, and this library's tests run every case of it at the hub commit its file
+`SUITE_PIN` names. The project's documentation is published at https://ltr8.io.
+
+A problem with this library is reported at the hub's
+[issues](https://github.com/ltr8-io/ltr8-iregex/issues). Pull requests are not accepted here: the
+ports must stay in conformance, so a change is made by the project across every port at once, from
+an issue at the hub, which a pull request to one port cannot do. The hub's
+[CONTRIBUTING.md](https://github.com/ltr8-io/ltr8-iregex/blob/main/CONTRIBUTING.md) gives the
+policy in full.
+
 ## Origin
 
 `@ltr8/iregex` was written for [TSON](https://tson.io) (Typed Schema Object Notation), whose
 schemas constrain text with I-Regexp patterns. It was developed inside TSON's TypeScript
 implementation, [litterat/ltr8-io-tson-typescript](https://github.com/litterat/ltr8-io-tson-typescript),
-as a port of the Java library, and moved here with its history because it knows nothing of TSON
-and is useful without it.
+and moved here with its history because it knows nothing of TSON and is useful without it.
 
 ## Licence
 
-Apache License 2.0; see [LICENSE](https://github.com/ltr8-io/ltr8-iregex-typescript/blob/main/LICENSE).
+Copyright (c) 2026, [Litterat Pty Ltd](https://litterat.io).
+
+Apache License 2.0; see [LICENSE](https://github.com/ltr8-io/ltr8-iregex-typescript/blob/v1.1.0/LICENSE).
 
 The grammar is [RFC 9485](https://www.rfc-editor.org/rfc/rfc9485)'s, and the comments of
 `src/parse.ts` quote ABNF productions from its section 3. Those productions carry the RFC's own
@@ -297,4 +411,4 @@ terms:
 > Section 4.c of the IETF Trust's Legal Provisions Relating to IETF Documents
 > (https://trustee.ietf.org/license-info).
 
-[NOTICE](https://github.com/ltr8-io/ltr8-iregex-typescript/blob/main/NOTICE) holds that notice, and the published package carries it and the licence.
+[NOTICE](https://github.com/ltr8-io/ltr8-iregex-typescript/blob/v1.1.0/NOTICE) holds that notice, and the published package carries it and the licence.

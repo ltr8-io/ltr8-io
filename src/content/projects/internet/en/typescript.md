@@ -3,7 +3,7 @@ title: "@ltr8/internet"
 description: "@ltr8/internet is a TypeScript library for the text forms of network identifiers, each to its standard: URI and IRI references (RFC 3986, RFC 3987), IPv4 addresses as RFC 3986 writes them, IPv6 addresses (RFC 4291, RFC 5952), CIDR networks (RFC 4632), EUI-48 and EUI-64 addresses (RFC 9542), host names (RFC 1123, and IDNA2008: RFC 5890, RFC 5891, RFC 5892, RFC 5893 and the Punycode of RFC 3492), hosts, hosts with a port, mailboxes (RFC 5322). Each is a short text that names something on a network, and its standard gives the grammar the text is judged by."
 source:
   repository: ltr8-internet-typescript
-  ref: "e34f03b"
+  ref: "v1.0.1"
   path: README.md
 ---
 
@@ -27,7 +27,11 @@ It is the TypeScript port of the ltr8-internet project, one library in several l
 is [ltr8-io/ltr8-internet](https://github.com/ltr8-io/ltr8-internet). The documentation of the ltr8
 libraries is published at https://ltr8.io.
 
-Nothing is released yet.
+The current release is 1.0.1, on npm:
+
+```sh
+npm install @ltr8/internet
+```
 
 ## Use
 
@@ -91,7 +95,7 @@ answers its refusal as data. A parser made with options admits only some values:
 ```ts
 const outside = ipv4AddressParser({ excluding: [parseIpv4Network('10.0.0.0/8')] });
 outside.isValid('192.0.2.1'); // true
-outside.refusal('10.1.2.3'); // { constraint: 'EXCLUDING', address: '10.1.2.3' }
+outside.refusal('10.1.2.3'); // { constraint: 'EXCLUDING' }
 ```
 
 There is one for addresses and networks of each family (`within`, `excluding` and, for a network,
@@ -106,31 +110,34 @@ refused by every network parser.
 
 | What is read                                      | Default | At most | Counted in                                     |
 | ------------------------------------------------- | ------- | ------- | ---------------------------------------------- |
-| A URI reference, an IRI reference, a URI Template | 8,192   | 65,536  | UTF-8 bytes of the text as it is written       |
-| A mailbox read with `allowDotAtomDomain`          | 1,024   | 8,192   | UTF-8 bytes of the text as it is written       |
-| Punycode, read or written                         | 256     | 256     | UTF-8 bytes of the Punycode, never of its text |
+| A URI reference, an IRI reference, a URI Template | 8,192   | 65,536  | code points of the text as it is written       |
+| A mailbox read with `allowDotAtomDomain`          | 1,024   | 8,192   | code points of the text as it is written       |
+| Punycode, read or written                         | 256     | 256     | code points of the Punycode, never of its text |
 
-The limits are this library's and no standard's. A parser takes a longer text:
+The bounds are this library's and no standard's. A surrogate pair is one code point, and so is a
+surrogate standing alone. A parser takes a longer text:
 
 ```ts
 import { iriRefusal, uriParser } from '@ltr8/internet';
 
 const long = `https://example.com/?q=${'a'.repeat(10_000)}`;
-iriRefusal(long); // { constraint: 'MAX_LENGTH' }
+iriRefusal(long); // { constraint: 'MAX_LENGTH', bound: 8192 }
 uriParser({ maxLength: 16_384 }).isValid(long); // true
 ```
 
-A text longer than the greatest limit is for a reader of one's own.
+A text longer than the greatest bound is for a reader of one's own.
 
-A text past the limit is refused before any of it is read, so it may be of the format or not. It is
+A text past the bound is refused before any of it is read, so it may be of the format or not. It is
 refused for the constraint `MAX_LENGTH`: an `IriConstraintError`, a `UriTemplateConstraintError` or
-a `MailboxConstraintError` with no value, whose message says
-`is longer than maxLength, 8192 UTF-8 bytes`. A refusal tells it from a malformed text:
-`'constraint' in refusal`. `minLength` is optional, and refuses a shorter text as `MIN_LENGTH`.
+a `MailboxConstraintError`, whose `bound` is the `maxLength` it was held to and whose message says
+`the text is longer than maxLength, 8192 code points`. A refusal tells it from a malformed text:
+`'constraint' in refusal`. `minLength` is optional, and refuses a shorter text as `MIN_LENGTH`, its
+`bound` the `minLength`. No other constraint has a `bound`.
 
-No option changes Punycode's limit, so a longer text is refused as a malformed one is, with the
-reason `TOO_LONG`, and `encodePunycode` answers `undefined` for a text whose Punycode would be
-longer.
+No option moves Punycode's bound, so a longer text passes a limit, and is refused by a
+`PunycodeLimitError`, a `RangeError`, with the `limit` `TOO_LONG`, the `bound` 256 and the `index`
+0: `{ limit: 'TOO_LONG', bound: 256, index: 0 }` as data. `encodePunycode` answers `undefined` for
+a text whose Punycode would be longer.
 
 Every other format has the length its standard gives it and no option: a host name 63 octets a label
 and 253 in all, a mailbox without `allowDotAtomDomain` 64 octets before the `@` and a host name
@@ -139,14 +146,14 @@ it reads, and not the expansion it writes.
 
 ## Host names
 
-IDNA2008 maps nothing: a label must already be in its one valid form, and a refusal says what to
-write instead. An uppercase letter beyond ASCII, a label not in Normalization Form C, a trailing
-dot and a last label that begins with a digit are refused. An ASCII letter is folded to lower case,
-and an A-label is read as the U-label it names, so a name has one value however it is written.
+IDNA2008 maps nothing: a label must already be in its one valid form. An uppercase letter beyond
+ASCII, a label not in Normalization Form C, a trailing dot and a last label that begins with a digit
+are refused. An ASCII letter is folded to lower case, and an A-label is read as the U-label it
+names, so a name has one value however it is written.
 
-A name beyond ASCII is judged by the runtime's version of Unicode. Each version adds characters, so a
-name that holds a new one is read by a runtime whose version has it and refused by an older one, as
-`CHARACTER_NOT_PERMITTED` where nothing else is wrong with it. `idnaUnicodeVersion()` answers the
+A name beyond ASCII is judged by the runtime's version of Unicode. Each version adds characters, so
+a name that holds a new one is read by a runtime whose version has it and refused by an older one,
+as `CHARACTER_NOT_PERMITTED` where nothing else is wrong with it. `idnaUnicodeVersion()` answers the
 version, as `17.0`, or the newest that the installed `@ltr8/unicode-identifier` knows where the
 runtime's is newer.
 
@@ -198,33 +205,74 @@ expansion refused is a `UriTemplateExpansionError`, and no part of it is returne
 
 ## What it refuses
 
-A text not of a format is a `SyntaxError` of the library's: `InternetAddressSyntaxError`,
-`CidrSyntaxError`, `MacAddressSyntaxError`, `HostSyntaxError` for a host name and a host,
-`HostPortSyntaxError`, `IriSyntaxError`, `MailboxSyntaxError`, `UriTemplateSyntaxError` or
-`PunycodeSyntaxError`. It has a `reason` and, where the reason names a position, an `index` in
-UTF-16 units, as `String.prototype.at` takes it. A value that a parser's options refuse is a
-`RangeError` of the library's, `IriConstraintError` and its like, with the `constraint` and the
-value; a text of a length they refuse is one too, with the `constraint` alone. The refusal functions
-answer the same as frozen data and make no error, and a `tryParse` and an `isValid` throw nothing on
-a supported runtime, whatever they are given.
+A refusal is of one of three kinds, by what its receiver must do:
 
-Every message quotes at most the first 40 characters of the text, and writes as escapes those that
-could break or forge a line of a log.
+- **Syntax**, the text must change. A text not of a format is a `SyntaxError` of the library's:
+  `InternetAddressSyntaxError`, `CidrSyntaxError`, `MacAddressSyntaxError`, `HostSyntaxError` for a
+  host name and a host, `HostPortSyntaxError`, `IriSyntaxError`, `MailboxSyntaxError`,
+  `UriTemplateSyntaxError` or `PunycodeSyntaxError`. It has a `reason` and, where the reason names a
+  position, an `index` in UTF-16 units, as `String.prototype.at` takes it.
+- **A constraint**, an option moves it. A value that a parser's options refuse is a `RangeError` of
+  the library's, `IriConstraintError` and its like, with the `constraint`; a text of a length they
+  refuse is one too, and has the `bound` it was held to.
+- **A limit**, no option moves it, and the text is stored another way or read by another reader.
+  Punycode past 256 code points is a `PunycodeLimitError`, a `RangeError`, with the `limit`, its
+  `bound` and the `index`.
+
+Each family's kinds are one union, with a guard that stands for catching them all:
+
+| Union                        | Its kinds                                                      | Guard                          |
+| ---------------------------- | -------------------------------------------------------------- | ------------------------------ |
+| `InternetAddressParserError` | `InternetAddressSyntaxError`, `InternetAddressConstraintError` | `isInternetAddressParserError` |
+| `CidrNetworkParserError`     | `CidrSyntaxError`, `CidrConstraintError`                       | `isCidrNetworkParserError`     |
+| `HostParserError`            | `HostSyntaxError`, `HostNameConstraintError`                   | `isHostParserError`            |
+| `HostPortParserError`        | `HostPortSyntaxError`, `HostPortConstraintError`               | `isHostPortParserError`        |
+| `IriReferenceParserError`    | `IriSyntaxError`, `IriConstraintError`                         | `isIriReferenceParserError`    |
+| `MailboxParserError`         | `MailboxSyntaxError`, `MailboxConstraintError`                 | `isMailboxParserError`         |
+| `PunycodeParserError`        | `PunycodeSyntaxError`, `PunycodeLimitError`                    | `isPunycodeParserError`        |
+| `UriTemplateParserError`     | `UriTemplateSyntaxError`, `UriTemplateConstraintError`         | `isUriTemplateParserError`     |
+
+`instanceof` narrows over a union. An EUI has one kind, `MacAddressSyntaxError`, and no union, and a
+`UriTemplateExpansionError` refuses an expansion, not a text, and is in none. A minor version may
+add a reason, a constraint, a limit or a kind of refusal; a caller that matches every one keeps a
+default case. The refusal functions answer the same as frozen data and make no error, and a
+`tryParse` and an `isValid` throw nothing on a supported runtime, whatever they are given.
+
+A refusal holds nothing of the text, so it is safe to log whatever the text holds, a URI's userinfo
+and its password among it. Its message states the reason, the index and a bound; no message, field
+or cause holds a character of the text, quoted, named `U+XXXX` or otherwise, nor the value read
+from it, and a constraint refusal holds the constraint alone, and the bound of a length. The
+`detail` of a `HostSyntaxError` and of an `IriSyntaxError` and the `message` of an IDNA violation
+name a place by its index. A caller that shows the text quotes it itself, with
+`@ltr8/unicode-units`' `quote`, and masks what it must, as a password:
+
+```ts
+import { quote } from '@ltr8/unicode-units';
+
+try {
+  parseHostName(text);
+} catch (error) {
+  console.warn(`${(error as Error).message} in ${quote(text)}`);
+}
+```
 
 ## Requirements
 
 - Node 24 or later, or a browser. The library uses no Node built-in and no DOM API.
 - A JavaScript engine that carries Unicode 15.0 or later, of a version that the installed
-  `@ltr8/unicode-identifier` has data for: 1.0.1 has it from 16.0, which Node 24, Chrome or Edge
-  143, Firefox 134, and Safari on macOS 15.4 or iOS 18.4 carry. On an older engine, reading a host
+  `@ltr8/unicode-identifier` has data for: 1.1.0 has it from 15.0, which Node 24, Chrome or Edge
+  110, Firefox 110, and Safari 17 on macOS 14 or iOS 17 carry. On an older engine, reading a host
   name beyond ASCII throws an `Error` saying so, and what else the library answers there is not
   promised.
 - A runtime may have the character properties of one version and the `normalize` of an older one:
   Safari on macOS 26.0 to 26.3 has 17.0 over 16.0, by Apple's published sources, and was not run. It
   is supported, and refuses a name that holds one of the few new characters that its `normalize`
   would order or compose wrongly.
-- One dependency, [`@ltr8/unicode-identifier`](https://www.npmjs.com/package/@ltr8/unicode-identifier),
-  for Normalization Form C, the runtime's Unicode version and how Arabic and Indic letters join.
+- Two dependencies, both of the same family:
+  [`@ltr8/unicode-identifier`](https://www.npmjs.com/package/@ltr8/unicode-identifier), for
+  Normalization Form C, the runtime's Unicode version and how Arabic and Indic letters join; and
+  `@ltr8/unicode-units`, which counts a text in code points and UTF-8 bytes. Nothing outside the
+  family.
 - ESM and CommonJS builds, with type declarations for each. Each function that returns octets
   returns a `Uint8Array<ArrayBuffer>`, which the declarations need TypeScript 5.7 or later for.
 
@@ -245,8 +293,9 @@ npm run smoke            # packs, installs into a throwaway project, imports it 
 
 ## Issues and contributions
 
-Every port of the project answers the same questions, and the same version number means the same
-answers in each, but for the
+Every port of the project answers the same questions. The ports agree on `MAJOR.MINOR`, and the
+patch is each port's own: every port at one `MAJOR.MINOR` has the same surface and gives the same
+answers, but for the
 [differences the hub lists](https://github.com/ltr8-io/ltr8-internet/blob/main/docs/differences.md).
 
 A problem with this library, or with the project, is reported at the hub's
@@ -266,4 +315,4 @@ without it.
 
 Copyright (c) 2026, [Litterat Pty Ltd](https://litterat.io).
 
-Apache License 2.0; see [LICENSE](https://github.com/ltr8-io/ltr8-internet-typescript/blob/main/LICENSE).
+Apache License 2.0; see [LICENSE](https://github.com/ltr8-io/ltr8-internet-typescript/blob/v1.0.1/LICENSE).

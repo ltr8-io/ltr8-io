@@ -3,7 +3,7 @@ title: "ltr8-http-go"
 description: "httpfield is a Go package that reads the media type of an HTTP field, as RFC 9110 section 8.3.1 writes it, with the names of RFC 6838 section 4.2 and the structured syntax suffix of RFC 6839: application/ld+json; charset=utf-8. It reads a text strictly, tells a caller why and where a text is refused, writes one canonical text for a media type, and holds a read to a length and to options."
 source:
   repository: ltr8-http-go
-  ref: "395bb80"
+  ref: "v1.0.0"
   path: README.md
 ---
 
@@ -24,7 +24,9 @@ It is the Go port of the ltr8-http project, one library in several languages, wh
 [ltr8-io/ltr8-http](https://github.com/ltr8-io/ltr8-http). The documentation of the ltr8 libraries
 is published at https://ltr8.io.
 
-Nothing is released yet.
+```
+go get ltr8.io/http@v1.0.0
+```
 
 ## Use
 
@@ -104,13 +106,13 @@ is.
 
 - `MarshalText` gives the canonical text. It refuses the zero `MediaType`, which is no media type,
   and so a field that may hold none is `omitzero`, or a pointer.
-- `UnmarshalText` reads exactly as `ParseMediaType` does, to the default length of 1,024 octets. It
-  judges the length before it copies or reads any octet. A refusal is the same
+- `UnmarshalText` reads exactly as `ParseMediaType` does, to the default length of 1,024 code
+  points. It judges the length before it copies any octet. A refusal is the same
   `*MediaTypeSyntaxError` or `*MediaTypeConstraintError`, and leaves the receiver as it was. A JSON
   `null` is no text, and `encoding/json` leaves the field as it was without calling it. It keeps
   nothing of the octets it is given.
-- **A media type of more than 1,024 octets, which a parser with a raised `MaxLength` can read, is
-  written by `MarshalText` and refused by `UnmarshalText`.** A length past the default is a
+- **A media type of more than 1,024 code points, which a parser with a raised `MaxLength` can
+  read, is written by `MarshalText` and refused by `UnmarshalText`.** A length past the default is a
   developer's explicit choice, and decoding a stranger's text makes none. A field that may hold one
   is a `string`, which that parser reads. The same goes for a field that takes text from a stranger
   under a lower limit.
@@ -176,9 +178,12 @@ name that repeats an earlier one being found after its own value and before what
 | `MediaTypeReasonNoValue` | a `=` that neither a quoted value nor a token character follows | the octet after the `=`, or the text's length |
 | `MediaTypeReasonDuplicateParameter` | a parameter named, without case, as an earlier one is | the later name's first octet |
 
-A character beyond ASCII is counted as characters only to judge a name's length: an octet from 0x80
-to 0xBF counts nothing, and any other octet counts one, whether or not the octets are UTF-8. An
-index is that of the first octet of the character refused.
+A minor version may add a reason; a caller that matches every reason keeps a default arm.
+
+A character beyond ASCII is counted as characters only to judge a name's length, and a text's, by
+ltr8-unicode-units: a well-formed character is one code point, and each maximal subpart of an
+ill-formed sequence is one (Unicode section 3.9), whether or not the octets are UTF-8. An index is
+that of the first octet of the character refused.
 
 The message of an error says what is wrong and where, and **quotes none of the text**. The error
 holds no text, and no media type, so it is safe to log:
@@ -192,7 +197,7 @@ _, err = httpfield.ParseMediaType("text/" + strings.Repeat("a", 1024))
 fmt.Println(err)
 // Output:
 // PARAMETER_NAME 17
-// httpfield: the text is longer than MaxLength
+// httpfield: the text is longer than MaxLength, which is 1024 code points
 ```
 
 `ValidMediaType(text)` answers whether the text is read, and allocates nothing, for a text refused
@@ -206,30 +211,37 @@ admit nothing:
 
 | Option | Admits | Unset |
 |---|---|---|
-| `MinLength`, a `*int` | a text of at least this many octets, 0 or more | any length |
-| `MaxLength`, a `*int` | a text of at most this many octets, 1 to 8,192 | 1,024 |
+| `MinLength`, a `*int` | a text of at least this many code points, 0 or more | any length |
+| `MaxLength`, a `*int` | a text of at most this many code points, 1 to 8,192 | 1,024 |
 | `AllowParameters`, a `*bool` | where false, a media type with no parameter; `text/plain;` has none | true |
 | `Types`, a `[]string` | a media type whose type is one of the names, compared without ASCII case | any type |
 | `Suffixes`, a `[]string` | a subtype that is one of the names or ends in `+` and one of them, without case | any subtype |
 
 An option is a pointer or a slice, and unset where it is `nil`: `0` and `false` are values a caller
 sets, and `new(64)` writes one. A `Types` or `Suffixes` that is empty and not `nil` admits nothing,
-and so it is refused, as is a `MinLength` below 0, a `MaxLength` of 0 or above 8,192, a `MinLength`
-above the maximum (which is 1,024 where none is set), a `Types` name that is no `restricted-name`
-and a `Suffixes` name that is none or holds a `+`. A list is a set: a name twice admits what it
-admits once.
+and so it is refused, as is a `MinLength` below 0, a `MaxLength` below 1 or above 8,192, a
+`MinLength` above the maximum (which is 1,024 where none is set), a `Types` name that is no
+`restricted-name` and a `Suffixes` name that is none or holds a `+`. A list is a set: a name twice
+admits what it admits once.
 
 The parser keeps its own copy of the lists, and changing a list afterwards changes nothing. **The
 parser beside an error of options is the zero `MediaTypeParser`**, which is also what
-`NewMediaTypeParser` makes of no option: it reads any media type of up to 1,024 octets. A caller who
-ignores the error has no option at all.
+`NewMediaTypeParser` makes of no option: it reads any media type of up to 1,024
+code points. A caller who ignores the error has no option at all.
 
-The length is the octets of the text as it is written, whitespace and quoting included, and is
-judged before any octet of the text is read: a text that is too long is refused for that, whatever
-else is wrong with it, with a `*MediaTypeConstraintError` that names `MinLength` or `MaxLength`.
+The length is the code points of the text as it is written, whitespace and quoting included, and is
+judged before the text is parsed: a text that is too long is refused for that, whatever else is
+wrong with it, with a `*MediaTypeConstraintError` that names `MinLength` or `MaxLength`.
 The default is 1,024, and a caller raises it to 8,192 at most. The limits are the library's and no
 standard's: RFC 9110 bounds no field value, and RFC 6838 only a name. A longer text takes a parser
 of one's own.
+
+A `*MediaTypeConstraintError` holds the figure the text was held to as `Bound`: the `MinLength` or
+the `MaxLength` in code points, and -1 for `AllowParameters`, `Types` and `Suffixes`, which have
+none. A caller who sets its own `MaxLength` tells by it which setting refused a text. A
+`*MediaTypeSyntaxError` and a `*MediaTypeConstraintError` are each a `MediaTypeParserError`, an
+interface that these two types alone implement: `errors.As` finds either by it, and a type switch
+over one has a `default`, since a later version may add a kind.
 
 A text that is a media type is then judged by `AllowParameters`, `Types` and `Suffixes` in that
 order, and the first it breaks is the refusal, a `*MediaTypeConstraintError` whose `Constraint` is
@@ -261,10 +273,10 @@ for _, text := range texts {
 // application/xml Suffixes
 ```
 
-**A refusal by an option holds no media type**, and neither does its message. The Java and the
-TypeScript ports hand it to a caller who takes it after all; this port's error holds nothing of the
-text, so that logging it, or printing it with `%+v`, shows none. A caller who wants the media type
-reads the text with no option on the media type, and asks `Violation` which option it breaks:
+**A refusal by an option holds no media type**, and neither does its message, in any port. The
+error holds nothing of the text, so that logging it, or printing it with `%+v`, shows none. A
+caller who wants the media type reads the text with no option on the media type, and asks
+`Violation` which option it breaks:
 
 ```go
 parser, _ := httpfield.NewMediaTypeParser(httpfield.MediaTypeParserOptions{Types: []string{"image"}})
@@ -320,32 +332,53 @@ the call alone. The text is read to its end, and the answer is formatted after t
 
 | Call | Text | Time | Allocations |
 |---|---|---:|---|
-| `ParseMediaType` | `text/html`, 9 octets | 48 ns | the 16 B of the text, once |
-| `ParseMediaType` | `application/json`, 16 octets | 62 ns | the 16 B of the text, once |
-| `ParseMediaType` | `text/html; charset=UTF-8`, 24 octets | 148 ns | 64 B, 3 times |
-| `ParseMediaType` | `multipart/form-data; boundary="----WebKitFormBoundary7MA4YWxkTrZu0gW"` | 221 ns | 112 B, twice |
-| `ValidMediaType` | the four above | 22 to 94 ns | none |
-| `Parse` | 1,023 octets of 204 parameters, in name order | 7.1 us | 7,808 B, twice |
-| `Parse` | 1,023 octets of 204 parameters, in random order | 12.1 us | 7,808 B, twice |
-| `Parse` | 1,024 octets of 214 parameters, the names of one and two characters, any order: the dearest at the default | 13.0 us | 7,936 B, twice |
-| `Parse` | 8,187 octets of 1,364 parameters, in name order | 53 us | 57,344 B, twice |
-| `Parse` | 8,187 octets of 1,364 parameters, in random order | 105 us | 57,344 B, twice |
-| `Parse` | 8,192 octets of 1,648 parameters, the names of one and two characters, any order: the dearest read found | 114 to 120 us | 65,536 B, twice |
-| `Parse` | 8,184 octets of 909 values that each hold a `"`: the dearest in allocations | 82 us | 48,232 B, 911 times |
-| `Valid` | 1,024 octets of 214 parameters | 2.5 to 2.7 us | none |
-| `Valid` | 8,192 octets of 1,648 parameters | 19.3 to 19.6 us | none |
-| a text refused at its last octet, whatever the reason | 1,024 octets | 2.3 us | the 24 B of the error |
-| a text refused at its last octet, whatever the reason | 8,192 octets | 16.6 us | the 24 B of the error |
-| a text with no `/` | 8,192 octets | 2.5 us | the 24 B of the error |
-| any text refused for its length | any | 11 ns | the 16 B of the error |
+| `ParseMediaType` | `text/html`, 9 octets | 47 ns | the 16 B of the text, once |
+| `ParseMediaType` | `application/json`, 16 octets | 60 ns | the 16 B of the text, once |
+| `ParseMediaType` | `text/html; charset=UTF-8`, 24 octets | 155 ns | 64 B, 3 times |
+| `ParseMediaType` | `multipart/form-data; boundary="----WebKitFormBoundary7MA4YWxkTrZu0gW"` | 227 ns | 112 B, twice |
+| `ValidMediaType` | the four above | 21 to 92 ns | none |
+| `Parse` | 1,023 octets of 204 parameters, in name order | 7.4 to 7.7 us | 7,808 B, twice |
+| `Parse` | 1,023 octets of 204 parameters, in random order | 12.6 to 13.0 us | 7,808 B, twice |
+| `Parse` | 1,024 octets of 214 parameters, the names of one and two characters, any order: the dearest at the default | 13.1 to 13.7 us | 7,936 B, twice |
+| `Parse` | 8,187 octets of 1,364 parameters, in name order | 55 to 56 us | 57,344 B, twice |
+| `Parse` | 8,187 octets of 1,364 parameters, in random order | 109 to 113 us | 57,344 B, twice |
+| `Parse` | 8,192 octets of 1,648 parameters, the names of one and two characters, any order: the dearest read found | 116 to 125 us | 65,536 B, twice |
+| `Parse` | 8,184 octets of 909 values that each hold a `"`: the dearest in allocations | 84 us | 48,232 B, 911 times |
+| `Valid` | 1,024 octets of 214 parameters | 2.5 to 2.9 us | none |
+| `Valid` | 8,192 octets of 1,648 parameters | 20.1 to 20.4 us | none |
+| a text refused at its last octet, whatever the reason | 1,024 octets | 2.4 to 2.5 us | the 24 B of the error |
+| a text refused at its last octet, whatever the reason | 8,192 octets | 17.2 to 17.6 us | the 24 B of the error |
+| a text with no `/` | 8,192 octets | 2.6 us | the 24 B of the error |
+| a text refused for its length | 1,025 characters of ASCII | 0.59 us | the 24 B of the error |
+| a text refused for its length | 8,193 characters of ASCII | 4.6 us | the 24 B of the error |
+| a text refused for its length | 1,025 characters of 2 octets | 2.6 us | the 24 B of the error |
+| a text refused for its length | 8,193 characters of 2 octets | 20.6 us | the 24 B of the error |
+| a text refused for its length | 1,025 characters of 3 octets | 4.3 us | the 24 B of the error |
+| a text refused for its length | 8,193 characters of 3 octets | 34 us | the 24 B of the error |
+| a text refused for its length, which its octets settle | 1,025 or 8,193 characters of 4 octets | 14 ns | the 24 B of the error |
+| a text of 4-octet characters at the maximum, with no `/`: the dearest refusal found | 1,024 characters, 4,096 octets | 7.6 us | the 24 B of the error |
+| a text of 4-octet characters at the maximum, with no `/`: the dearest refusal found | 8,192 characters, 32,768 octets | 59 us | the 24 B of the error |
+| a text of 3-octet characters at the maximum, with no `/` | 8,192 characters, 24,576 octets | 41 us | the 24 B of the error |
+| a text of 4-octet characters in a quote, at the maximum | 8,192 characters, 32,768 octets | 50 us | the 24 B of the error |
 
-The time of a read is the judging and then the building. Judging costs about 2.3 us for 1,024
-octets of parameters and 16.6 us for 8,192, since each name is hashed and found in the table.
-Building sorts the parameters, so a text of parameters out of order costs more than the same in
-order: 8,192 octets are 7.5 times 1,024 in order, and 8.7 times in random order, not eight times,
-since a sort of 1,364 names takes more than 6.7 times the time of a sort of 204. The dearest
-refusal costs what judging the text costs, since a text is judged to its end. A text refused for
-its length is not read.
+The time of a read is the judging and then the building. A text of no more octets than the maximum
+is not counted, since it cannot hold more code points than it has octets, and every media type that
+is read is ASCII, so no read row above holds a count. Judging costs about 2.4 us for 1,024 octets of
+parameters and 17.4 us for 8,192, the rows of a text refused at its last octet, since each name is
+hashed and found in the table. A text one octet past the maximum is counted, which costs 0.6 us for
+1,024 octets of ASCII and 4.6 us for 8,192: what the refusal of such a text costs. Building sorts
+the parameters, so a text of parameters out of order costs more than the same in order: 8,192 octets
+are 7.4 times 1,024 in order, and 8.7 times in random order, not eight times, since a sort of 1,364
+names takes more than 6.7 times the time of a sort of 204.
+
+A text refused for its length is counted and not scanned. It is not read at all where its octets
+settle the answer: a text of more than four times the maximum in octets, since a code point is at
+most four of them, and a text of fewer octets than the least. A text between is read by the count,
+at about 1.7 GB/s for ASCII and 0.7 to 0.8 GB/s for characters of two or three octets, so it costs
+more than the refusal of one of the same octets in ASCII. The dearest refusal found is a text of
+the most code points that the maximum admits, in characters of four octets, which the count reads
+whole and the scan then refuses for its form: 59 us at the upper bound, against 17 us for a text of
+ASCII refused at its last octet.
 
 A name that repeats an earlier one is found in one step a name, by a table that stands on the
 stack, and not by comparing each name with every other. The table is of 128, 1,024 or 8,192 slots,
@@ -368,7 +401,11 @@ between the quotes as it is written, and not by the value it reads to: 4,000 cha
 
 ## Requirements
 
-Go 1.26 or later, and nothing else: the package uses the standard library alone.
+Go 1.26 or later. The package uses the standard library and one module of the ltr8 family,
+[`ltr8.io/unicode-units`](https://github.com/ltr8-io/ltr8-unicode-units-go) v1.0.1, which counts a
+text's code points against a limit. That module has no dependency of its own. A caller sets
+nothing for either. This module's own build sets `GOPRIVATE=github.com/ltr8-io/*,ltr8.io/*`, so
+that Go reads each module's `go-import` tag and clones it from GitHub, and asks no proxy about it.
 
 ## Building
 
@@ -384,8 +421,8 @@ GOARCH=386 go test ./...         # where an int has 32 bits; it runs on x86 alon
 
 ## Issues and contributions
 
-Every port of the project answers the same questions, and the same version number means the same
-answers in each, but for the
+Every port of the project answers the same questions, and the ports agree on `MAJOR.MINOR`, and the
+patch is each port's own: every port at one `MAJOR.MINOR` gives the same answers, but for the
 [differences the hub lists](https://github.com/ltr8-io/ltr8-http/blob/main/docs/differences.md).
 
 A problem with this library, or with the project, is reported at the hub's
@@ -399,4 +436,4 @@ in full.
 
 Copyright (c) 2026, [Litterat Pty Ltd](https://litterat.io).
 
-Apache License 2.0; see [LICENSE](https://github.com/ltr8-io/ltr8-http-go/blob/main/LICENSE).
+Apache License 2.0; see [LICENSE](https://github.com/ltr8-io/ltr8-http-go/blob/v1.0.0/LICENSE).

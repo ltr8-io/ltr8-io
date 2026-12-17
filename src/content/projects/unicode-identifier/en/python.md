@@ -3,7 +3,7 @@ title: "ltr8-unicode-identifier-python"
 description: "Unicode identifiers and their security for Python: the profiles and the parser of UAX #31, the normalization forms of UAX #15 with NFKC_Casefold, and the skeletons, confusables and restriction levels of UTS #39."
 source:
   repository: ltr8-unicode-identifier-python
-  ref: "82e35a9"
+  ref: "v1.1.0"
   path: README.md
 ---
 
@@ -18,14 +18,14 @@ The documentation of the ltr8 libraries is published at https://ltr8.io.
 It is a library of identifiers, and not of names for any one language's grammar: a profile says
 which characters start an identifier, which continue it, which stand only between two others, and
 what form a value is made in. It is not a lexer, and it does not decide what a program does with
-two names that look alike. It reads a `str`, and it depends on nothing.
-
-Nothing is released. The version on `main` is a development one, and PyPI refuses the package.
+two names that look alike. It reads a `str`, and its one dependency is of the same family.
 
 ## Requirements
 
-Python 3.12 or later, and nothing else. The package is `ltr8-unicode-identifier` and the module is
-`ltr8.unicode_identifier`. Once it is released:
+Python 3.12 or later, and one dependency,
+[ltr8-unicode-units](https://github.com/ltr8-io/ltr8-unicode-units-python), 1.0 and below 2, which
+counts a text's code points against a limit and has none of its own. The package is
+`ltr8-unicode-identifier` and the module is `ltr8.unicode_identifier`:
 
 ```
 pip install ltr8-unicode-identifier
@@ -49,8 +49,8 @@ parser.try_parse("1abc")  # None
 parser.is_valid("a b")  # False
 
 refusal = parser.refusal("a-b")
-refusal  # IdentifierSyntaxError('NOT_IDENTIFIER_CHARACTER', 1, False)
-(refusal.rule, refusal.index, refusal.in_value)  # ('NOT_IDENTIFIER_CHARACTER', 1, False)
+refusal  # IdentifierSyntaxError('NOT_IDENTIFIER_CHARACTER', 1)
+(refusal.rule, refusal.index)  # ('NOT_IDENTIFIER_CHARACTER', 1)
 
 unicode = Unicode.of("17.0")
 unicode.skeleton("p\u0430ypal")  # 'paypal'
@@ -63,19 +63,26 @@ normalize("NFD", "\u00e9")  # 'e\u0301'
 
 Each example is run by the tests, and its comment is the answer.
 
-**Read an identifier.** A parser is made of a profile and two lengths, and reads a whole text, or a
-part of one by `pos` and `endpos` as `re.Pattern.match` does. `parse` raises, `try_parse` answers
-`None`, `is_valid` a `bool`, and `refusal` the error that `parse` would raise, or `None`.
+**Read an identifier.** A parser is made of a profile and two lengths, which count the value that
+the profile's form makes, and reads a whole text, or a part of one by `pos` and `endpos` as
+`re.Pattern.match` does. `parse` raises, `try_parse` answers `None`, `is_valid` a `bool`, and
+`refusal` the error that `parse` would raise, or `None`. A text of more than 8,192 code points, and
+a text with more than 30 marks in a row, are limits, refused before the form is applied.
 
 ```python
 from ltr8.unicode_identifier import IdentifierConstraintError, IdentifierParser, IdentifierProfile
 
 parser = IdentifierParser(IdentifierProfile(medial="-"))
 parser.parse("--ab-c--", 2, 6)  # 'ab-c'
-parser.refusal("ab-")  # IdentifierSyntaxError('MEDIAL_AT_END', 2, False)
+parser.refusal("ab-")  # IdentifierSyntaxError('MEDIAL_AT_END', 2)
 short = IdentifierParser(IdentifierProfile(), max_length=4)
 short.refusal("abcde")  # IdentifierConstraintError('MAX_LENGTH', 4)
+one = IdentifierParser(IdentifierProfile(), max_length=1)
+one.parse("e\u0301")  # '\xe9'
 IdentifierParser(IdentifierProfile(), min_length=3).is_valid("ab")  # False
+limit = parser.refusal("a" * 8193)
+limit  # IdentifierLimitError('INPUT_LENGTH', 8192, 8192)
+parser.refusal("q" + "\u0301" * 31)  # IdentifierLimitError('MARKS_IN_A_ROW', 30, 1)
 ```
 
 **Judge a text without a parser.** A profile finds the first fault of a text that is already the
@@ -140,14 +147,14 @@ joiner_permitted("a\u200cb", 1)  # False
 |---|---|
 | `IdentifierProfile` | The options of an identifier, and the judgement of a text by them |
 | `IdentifierParser` | A profile with a least and a greatest length, which reads a text |
-| `IdentifierSyntaxError`, `IdentifierConstraintError`, `IdentifierError` | The refusals of a parser |
+| `IdentifierSyntaxError`, `IdentifierConstraintError`, `IdentifierLimitError`, `IdentifierParserError` | The refusals of a parser: a text that is no identifier, a value of a length it declines, and a text over a limit: the input ceiling or marks in a row; and their base |
 | `IncoherentProfileError`, `Violation` | A profile that cannot be made, and what is wrong with a text or a profile |
 | `Unicode`, `ConfusableScope`, `Collision` | The version of UTS #39's tables, a scope of names, and two names of one skeleton |
 | `normalize`, `is_normalized` | The seven forms |
 | `is_xid_start`, `is_xid_continue`, `is_id_start`, `is_id_continue`, `is_default_ignorable`, `is_whitespace`, `is_pattern_whitespace`, `is_virama`, `joining_type`, `script_of`, `script_named` | The properties of one character |
 | `joiner_permitted` | Whether a U+200C or U+200D stands where UTS #39 permits it |
 | `restricts_scripts`, `restricts_characters` | What a restriction level asks |
-| `UnicodeVersion`, `Normalization`, `Base`, `Rule`, `Constraint`, `JoiningType`, `RestrictionLevel`, `UNICODE_VERSIONS`, `RESTRICTION_LEVELS`, `ZWNJ`, `ZWJ` | The names and constants |
+| `UnicodeVersion`, `Normalization`, `Base`, `Rule`, `Constraint`, `Limit`, `JoiningType`, `RestrictionLevel`, `UNICODE_VERSIONS`, `RESTRICTION_LEVELS`, `ZWNJ`, `ZWJ` | The names and constants. A minor version may add a rule, a constraint or a limit; a caller that matches every one keeps a default arm |
 
 The text is positional only. Every option is by keyword. A name of a type is a `Literal` of the
 words the library takes, so a type checker catches a form that is spelled wrong.
@@ -165,17 +172,40 @@ words the library takes, so a type checker catches a form that is spelled wrong.
 - **A joiner is judged by its context.** U+200C and U+200D are Continue characters only where UTS
   #39 section 3.1.1.1 permits them, by the rules A1, A2 and B, each held to one script. A profile
   cannot add one, since it cannot be seen; the host's `XID_Continue` has them from Unicode 15.1.
-- **A length is in bytes of UTF-8**, of the text as it is given and before the form. A lone
-  surrogate, which has no UTF-8, counts 3. A length is judged first, a least before a greatest.
+- **A length is in code points**: a character is one whatever its octets, and so is a lone
+  surrogate. `min_length` and `max_length` count the value that the form makes and not the text:
+  `e` and U+0301 are two code points, `NFC` makes one of them, and a `max_length` of 1 admits them.
+  A least is judged before a greatest, and both before the profile judges the value.
+- **A text over 8,192 code points is a limit**, which no option moves: an `IdentifierLimitError`
+  whose `limit` is `'INPUT_LENGTH'`, `bound` 8,192 and `index` that of the 8,193rd code point. It is
+  counted on the text as it is given, before the form, and is judged before anything else of it,
+  whatever the profile and the lengths are. A text of 8,191 soft hyphens and a letter is read under
+  `NFKC_CASEFOLD`, and one of 8,192 is not.
+- **More than 30 marks in a row is a limit**, which no option moves: an `IdentifierLimitError`
+  whose `limit` is `'MARKS_IN_A_ROW'`, `bound` 30 and `index` that of the run's first mark. The
+  count is of the text as it is written, before the form, and it holds under every form, `NONE` and
+  `ASCII_CASEFOLD` among them. A mark is a character of `General_Category` `Mn`, `Mc` or `Me` of
+  the host's Unicode, or U+FF9E or U+FF9F; a `Default_Ignorable_Code_Point` that is no mark
+  neither counts nor ends a run; anything else ends it. It is judged after the input ceiling and a
+  lone surrogate, and before the form, the value's length and the profile. 30 is the figure of UAX
+  #15's Stream-Safe Text Format, but the count is not UAX #15's: it counts marks by category in the
+  text as written, where the standard counts the non-starters of its NFKD, so U+0344 is one mark
+  here and two there, and the library refuses what the standard would cut. It bounds what a form's
+  reordering costs.
 - **A lone surrogate is refused before the form is applied**, as `NOT_START_CHARACTER` at the
-  start and `NOT_IDENTIFIER_CHARACTER` after it. A `str` of Python may hold one.
-- **An index is in code points.** Where the form changed the text, `in_value` is true and the index
-  is into the value that the form made, counted from 0. A caller who wants the value asks
-  `normalize(profile.normalization, text)`. Otherwise it is into the text passed, from its start and
-  not from `pos`.
+  start and `NOT_IDENTIFIER_CHARACTER` after it, and so before the value's length is asked: it has
+  no value. A `str` of Python may hold one.
+- **An index is in code points, and into the text passed.** It is counted from the start of the
+  text and not from `pos`, and never into the value that the form made. Where the form changed the
+  text, it is the start of the character written whose form holds the character refused: a run
+  that the form composes or reorders as one, `e` and U+0301 under `NFC`, is answered by its start,
+  and a character that the form deletes is passed over, to the next. A lone surrogate, a limit and
+  an empty value are refused at their own place, and an empty value at the start of the part read.
+  A caller who wants the value asks `normalize(profile.normalization, text)`, and the index into
+  it of `profile.violation(value)`.
 - **A refusal holds nothing of the text.** Its message, its `args`, its attributes, its pickle, and
-  its `__context__` and `__cause__` hold a rule, an index, a flag and a limit, and no character. So
-  the value of a text is not in it; see below.
+  its `__context__` and `__cause__` hold a rule, an index, a limit or a bound, and no
+  character. So the value of a text is not in it; see below.
 - **A `str` subclass is read as the `str` it holds.** Its own methods are never called.
 - **Two equal options are one parser.** A parser made of the same resolved options is equal to
   another and has the same `hash`, `repr` and pickle. A length at its default is a length not set.
@@ -185,7 +215,7 @@ words the library takes, so a type checker catches a form that is spelled wrong.
 ## Length limits
 
 A parser has a greatest length by default, which a caller can raise to an upper bound of eight
-times it. A length is in bytes of UTF-8.
+times it. A length is in code points, and is the value's, after the profile's form.
 
 | Type | Default | Upper bound |
 |---|---|---|
@@ -194,6 +224,14 @@ times it. A length is in bytes of UTF-8.
 `IdentifierParser(profile, max_length=2048)` raises it. A value above the bound, and 0, is a
 `ValueError`; an option that is no `int` is a `TypeError`. The default is the one `min_length`
 is judged under: `min_length` is 0.
+
+A text has two more limits that no option sets or moves. One is the input ceiling of 8,192 code
+points, counted before the form. It is not a multiple of `max_length`: a parser of every
+`max_length` refuses a text of 8,193 alike, as an `IdentifierLimitError`, and the receiver of one
+stores the name another way or reads it with another reader. It guards the cost of the form: a text
+of 8,192 code points is the longest that a parser puts in a form. The other is 30 marks in a row,
+which guards what the form's reordering costs: no run that a form puts in order is of more than 63
+non-starters, 62 under `NFKC_CASEFOLD`. A text refused for either is refused under every form.
 
 ## Unicode versions
 
@@ -222,31 +260,41 @@ hub's `docs/differences.md` says so.
 ## Conformance
 
 The tests run the hub's stated cases, `conformance/cases/` at the commit
-`scripts/fetch-references.sh` pins: 1,810 cases of 14 files. On Python 3.12 the suite runs 1,446 and
-skips 364: the 257 cases of `octets`, which a `str` has none of, and the 107 of `joiners`, which a
-host of Unicode 15.0 reads otherwise. On 3.13, 3.14 and 3.15 it runs 1,553 and skips the 257. The
+`scripts/fetch-references.sh` pins: 2,211 cases of 16 files. On Python 3.12 the suite runs 1,805 and
+skips 406: the 296 cases of `octets`, which a `str` has none of, and the 110 of `joiners`, which a
+host of Unicode 15.0 reads otherwise. On 3.13, 3.14 and 3.15 it runs 1,915 and skips the 296. The 25
+cases of the input ceiling that are of a text are run, and so are the 117 of marks in a row, but the
+2 of them that hold a joiner on 3.12; each is held to its limit's kind with its figure and its
+index, and the 7 of octets are skipped. The
 tests also compare the tables with the hub's data files, which `scripts/generate_tables.py` reads to
 write them, and CI fails if the tables are not what it writes.
 
 ## What a refusal holds
 
-The hub's documents say that a refusal of a text whose form changed it carries the value. This port
-holds nothing of the text, so that a message that a program logs cannot leak it. It gives `in_value`
-in its place, and the caller asks `normalize` for the value. Whether a refusal should hold the
-value, or any of the text, is the owner's to settle, and the hub's issues say how it stands.
+A refusal holds a rule and an index into the text that the caller passed, and nothing else. The
+hub's documents say the same, and every port follows them. The value that the form made of a text
+is not in it, and nor is any character of the text, so that a message that a program logs cannot
+leak it. A caller who wants the value asks `normalize` of the profile's form.
+
+The index is found by a bisection over the code point boundaries of the text, by the length of each
+prefix's form, so that a text of n code points puts O(log n) prefixes in the form and not n. A text
+of 8,192 code points that the form shortens to a few, refused under `NFKC_CASEFOLD` with a
+`max_length` of 2,048, puts 14 in it. That is all the cost of an index beyond the read.
 
 ## What it costs
 
-`scripts/measure.py` tries 36 shapes of text at 256 bytes and at 2,048 for each of 16 entry points,
-and prints the dearest of each. Memory is the same on every run, and the tests hold it to the
-ceilings below: the peak that a call allocates, by `tracemalloc`, as a multiple of the text's bytes.
-Time is a clock's, so no test and no CI step holds it. The script, run by hand, states it as a
-multiple of the time that the default parser takes to read a text of `a` of the same length, and
-fails where a call takes more than three times the ceiling, which is the slack for a busy machine.
-The dearest texts are U+FDFA under `NFKC`, which is 18 characters each, a run of U+1D160 or of
-U+16127 under `NFC` (the dearest on 3.15), a text of `a` and two blocks of marks, and a joiner among
-letters or marks. It tries marks of the classes that sort, and the characters that compose
-backward: Hangul V and T, U+0B3E, U+0B47 with U+0B3E, and U+0F81.
+`scripts/measure.py` tries 37 shapes of text at 256 and at 2,048 for each of 16 entry points, and
+prints the dearest of each. The four parsers are given 256, 2,048 and 8,192 code points, the last
+the input ceiling and up to 32,768 bytes of UTF-8, and the others as many bytes as the first two.
+Memory is the same on every run, and the tests hold it to the ceilings below: the peak that a call
+allocates, by `tracemalloc`, as a multiple of the text's bytes. Time is a clock's, so no test and no
+CI step holds it. The script, run by hand, states it as a multiple of the time that the default
+parser takes to read a text of `a` of the same length, and fails where a call takes more than three
+times the ceiling, which is the slack for a busy machine. The dearest texts are U+FDFA under `NFKC`,
+which is 18 characters each, a run of U+1D160 under `NFC`, U+1F82 under `NFKC_CASEFOLD`, and, for a
+call that has no limit on marks, a text of `a` and two blocks of marks. It tries marks of the
+classes that sort, a letter and 30 marks, the characters that compose backward (Hangul V and T,
+U+0B3E, U+0B47 with U+0B3E, U+0F81), and a joiner among letters or marks.
 
 | Entry point | Time, at most | Memory, at most |
 |---|---|---|
@@ -255,10 +303,10 @@ backward: Hangul V and T, U+0B3E, U+0B47 with U+0B3E, and U+0F81.
 | normalize NFKC | 4 | 40 |
 | normalize NFKD | 4 | 40 |
 | normalize NFKC_CASEFOLD | 4 | 20 |
-| parse, default | 8 | 10 |
-| parse, NFKC_CASEFOLD | 8 | 20 |
-| parse, NFKC | 8 | 40 |
-| parse, ID and NFD | 12 | 12 |
+| parse, default | 12 | 10 |
+| parse, NFKC_CASEFOLD | 12 | 20 |
+| parse, NFKC | 12 | 40 |
+| parse, ID and NFD | 16 | 12 |
 | violation | 10 | 10 |
 | identifier_end | 6 | 2 |
 | skeleton | 24 | 28 |
@@ -267,23 +315,62 @@ backward: Hangul V and T, U+0B3E, U+0B47 with U+0B3E, and U+0F81.
 | scripts | 2 | 16 |
 | joiner_permitted | 6 | 10 |
 
-The script also holds the growth of each shape with itself, from 256 bytes to 2,048, to 24, where a
-call that is linear grows 8.
+The script also holds the growth of each shape with itself, from 256 to 2,048, to 24, where a
+call that is linear grows 8, and of a parser's from 2,048 to 8,192, to 12, where a linear one
+grows 4. At the ceiling the time is a multiple of what the default parser takes to read 2,048
+characters of `a`, taken four times, since a text of `a` of 8,192 is refused only after its form,
+for its value's length, and that read is no measure of the cost.
+
+On a host whose sort is quadratic the script allows the calls that have no limit on marks more:
+`normalize` and `skeleton` may grow to 128 from 256 to 2,048, where a linear host is held to 24. A
+parser has no such allowance. It refuses more than 30 marks in a row before any form, so it is
+held to linear on every host, and a parser that grows past 24 on one has gained a cost of its own.
+
+**The dearest text at the input ceiling is U+FDFA under `NFKC`, on every host.** It is 6.5 to 6.7 ms
+on 3.12.0 and on 3.15.3. The host's sort used to decide it: on CPython 3.12.0, 3.13.0 and 3.14.0 a
+letter and 8,191 marks in descending runs of their combining classes cost 64 to 66 ms under every
+form that normalizes, and U+0F81 repeated the same. A text with more than 30 marks in a row is
+refused now, before the form, in 0.02 ms, and no sort is of more than 63 non-starters in a row (62
+under `NFKC_CASEFOLD`), which U+1F82 followed by 30 of U+0344 reaches. That text, repeated to 8,192
+code points with each group separated by the starter U+1F82 so that no run passes 30, costs 1.2 ms
+under `NFC` on 3.12.0, and 2.2 ms under `NFKC_CASEFOLD`, the dearest form for it. U+1D160, a symbol
+whose decomposition is a starter and two marks, costs 4.1 ms under `NFC` and `NFKC`, which compose
+it again. `python scripts/measure.py --ceiling` times a parser of each form on these texts. These
+are milliseconds, the best of 50 reads, of a parser whose `max_length` is 2,048, on an arm64 Mac, on
+the two Pythons that CI runs on, the oldest it admits and the newest:
+
+| Text of 8,192 code points | Python | `NFC` | `NFD` | `NFKC` | `NFKD` | `NFKC_CASEFOLD` | `NONE` |
+|---|---|---:|---:|---:|---:|---:|---:|
+| U+FDFA, repeated | 3.12.0 | 1.81 | 1.80 | 6.68 | 2.30 | 2.16 | 1.76 |
+| | 3.15.3 | 1.75 | 1.75 | 6.53 | 2.42 | 2.19 | 1.73 |
+| U+1D160, repeated | 3.12.0 | 4.13 | 1.93 | 4.16 | 1.97 | 3.07 | 1.73 |
+| | 3.15.3 | 4.08 | 1.87 | 4.03 | 1.83 | 2.10 | 1.68 |
+| U+1F82, then 30 of U+0344, repeated | 3.12.0 | 1.22 | 0.95 | 1.22 | 0.93 | 2.16 | 0.87 |
+| | 3.15.3 | 1.24 | 0.97 | 1.22 | 1.00 | 1.48 | 0.79 |
+| a letter, marks of 24 classes, descending, refused | 3.12.0 | 0.02 | 0.02 | 0.02 | 0.02 | 0.02 | 0.02 |
+| | 3.15.3 | 0.02 | 0.02 | 0.02 | 0.02 | 0.02 | 0.02 |
+| ASCII | 3.12.0 | 0.03 | 0.03 | 0.03 | 0.03 | 0.04 | 0.03 |
+| | 3.15.3 | 0.04 | 0.04 | 0.04 | 0.04 | 0.05 | 0.04 |
+
+The refusal of the 24 classes costs nothing, whatever the host. The scan for a run is one pass over
+the text, in code points: under `NONE`, which reads no form, it is the whole cost of a text of 8,192
+code points with a character above U+0300, 0.8 to 1.8 ms, and a text of ASCII is passed over in
+no time. A parser with the form `ASCII_CASEFOLD` or `NONE` never normalizes.
 
 **On CPython 3.12.0, 3.13.0 and 3.14.0 the host's `unicodedata.normalize` is quadratic.** It is so
-in a run of marks of different classes, which it puts in order, and in U+0F81. A text of `a` and
-two runs of 1,023 marks, U+0345 and then U+0316, takes `normalize` to `NFD` 511 microseconds,
-about 2.3 times what the default parser takes to read 2,048 bytes of `a`, and grows 60 to 87 times
-for 8 times the text. A run of marks of the four classes in turn (U+0345, U+0301, U+0316, U+0323)
-costs about 0.7 of that, so two blocks are the dearer. It is every call that normalizes that
-suffers, and not `normalize` to `NFC`, `NFD` and `NFKD` alone: `NFKC`, `NFKC_CASEFOLD`, `skeleton`,
-and each parser whose form normalizes, the default `NFC` too. `skeleton` of two blocks takes 1.05 ms
-on 3.12.0 for one call, 4.8 times the default parser's read. The script times two calls, the
-host's version and 15.0, which is 2.1 ms and 9.6 times. The CI's runner has taken 14 times, of two
-calls, for the other pattern. Python 3.12.16, 3.13.18, 3.14.11 and 3.15.3 are linear. The library
-adds no limit of its own, and the length limit bounds the cost. The script finds such a host by
-timing `unicodedata.normalize` alone, and allows the calls that normalize 128 times for 8 times the
-length there, and 24 times elsewhere.
+in a run of marks of different classes, which it puts in order, and in U+0F81. A text of `a` and two
+runs of 1,023 marks, U+0345 and then U+0316, takes `normalize` to `NFD` 511 microseconds, about 2.3
+times what the default parser takes to read 2,048 characters of `a`, and grows 60 to 87 times for 8
+times the text. A run of marks of the four classes in turn (U+0345, U+0301, U+0316, U+0323) costs
+about 0.7 of that, so two blocks are the dearer. A parser is spared: it refuses more than 30 marks
+in a row before it asks a form, so the host's sort is never over more than 63. `normalize`,
+`skeleton`, `violation` and `is_normalized` have no limit on marks, and a caller who reads a long
+untrusted text with them carries that cost: `skeleton` of two blocks takes 1.05 ms on 3.12.0 for
+one call, 4.8 times the default parser's read, and the script times two calls, the host's version
+and 15.0, which is 2.1 ms and 9.6 times. The CI's runner has taken 14 times, of two calls, for the
+other pattern. Python 3.12.16, 3.13.18, 3.14.11 and 3.15.3 are linear. The script finds such a host
+by timing `unicodedata.normalize` alone, and allows `normalize` and `skeleton` 128 times for 8
+times the length there, and 24 times elsewhere.
 
 A value that is kept holds no more than its size: a part of a larger text is copied once, and the
 larger text is not kept. A `ConfusableScope` holds each name once with its skeleton.
@@ -309,8 +396,9 @@ library from the data, and `--check` fails where they are not what it writes.
 ## Issues and contributions
 
 This is a port of ltr8-unicode-identifier, whose hub is
-[ltr8-io/ltr8-unicode-identifier](https://github.com/ltr8-io/ltr8-unicode-identifier). The same
-version number means the same behaviour in each port. The documentation is at https://ltr8.io.
+[ltr8-io/ltr8-unicode-identifier](https://github.com/ltr8-io/ltr8-unicode-identifier). Every port at
+the same `MAJOR.MINOR` has the same surface and gives the same answers; the patch is each port's
+own. The documentation is at https://ltr8.io.
 
 Report a problem at the hub's issues. This repository's issues are off, and its pull requests are
 not accepted: a change starts from an issue at the hub, so that every port agrees on it. The hub's
@@ -326,7 +414,7 @@ this library in Python. No other port was read before its answers passed the sui
 
 Copyright (c) 2026, [Litterat Pty Ltd](https://litterat.io).
 
-Apache License 2.0; see [LICENSE](https://github.com/ltr8-io/ltr8-unicode-identifier-python/blob/main/LICENSE).
+Apache License 2.0; see [LICENSE](https://github.com/ltr8-io/ltr8-unicode-identifier-python/blob/v1.1.0/LICENSE).
 
 The tables are made from the Unicode Consortium's data files, under the Unicode License V3, which
 is in [`LICENSE-unicode.txt`](LICENSE-unicode.txt).

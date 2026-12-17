@@ -3,7 +3,7 @@ title: "ltr8-number"
 description: "ltr8-number reads a number's text in full, against a grammar the caller sets, and gives its form as written and its exact value. With no option the grammar is exactly the number of RFC 8259, JSON's. Its switches admit more: a plus sign, a leading point, digit separators, integers in hexadecimal, octal and binary, and the special values .nan and .inf of YAML 1.2.2's core schema. It also reads a rational, a complex number and C99's hexadecimal float."
 source:
   repository: ltr8-number-python
-  ref: "19de478"
+  ref: "v1.0.0"
   path: README.md
 ---
 
@@ -26,10 +26,15 @@ by the project's conformance suite.
 ## Requirements
 
 - Python 3.11 or later.
-- No dependencies: the library imports nothing outside the standard library.
+- No dependencies: the library imports nothing outside the standard library. A length in code
+  points is a `str`'s own length, so it takes no help from ltr8-unicode-units.
 - Typed: the package carries `py.typed`, and its own types pass `mypy --strict`.
 
-Nothing is released yet, so there is no package to install.
+The package is `ltr8-number` and the module is `ltr8.number`:
+
+```
+pip install ltr8-number
+```
 
 ## A first look
 
@@ -49,19 +54,26 @@ NumberParser(grammar).parse_int("0xff")  # 255
 A text that is refused raises a `ValueError` that says why and where:
 
 ```python
-from ltr8.number import NumberConstraintError, NumberSyntaxError
+from ltr8.number import NumberConstraintError, NumberLimitError, NumberSyntaxError
 
 try:
     parser.parse_float("1.x")
 except NumberSyntaxError as error:
     error.reason  # 'CHARACTER'
     error.index  # 2
-    str(error)  # "no number goes on with 'x' at index 2"
+    str(error)  # 'no number goes on at index 2'
 
 try:
     parser.parse_float("-1")
 except NumberConstraintError as error:
     error.constraint  # 'MIN'
+
+try:
+    parser.parse_int64("9223372036854775808")
+except NumberLimitError as error:
+    error.limit  # 'RANGE'
+    error.bound  # 9223372036854775807
+    error.index  # 0
 ```
 
 Beside each read is one whose name begins `try_`, for a caller who wants no exception:
@@ -105,8 +117,8 @@ The rest:
 | The form of a rational, of a complex       | `RationalForm`, `ComplexForm`                                     |
 | The value that a form is                   | `value`, `to_decimal()`, `to_float()`, `to_fraction()`, `to_complex()` |
 | An exact complex number                    | `Complex`, of two `Decimal`s                                      |
-| A refusal                                  | `NumberSyntaxError`: `reason`, `index`; `NumberConstraintError`: `constraint`; each a `NumberError` |
-| The types of those names, to annotate with | `Reason`, `Constraint`; and of a form's parts, `Sign`, `Radix`    |
+| A refusal                                  | `NumberSyntaxError`: `reason`, `index`; `NumberConstraintError`: `constraint`, `bound`; `NumberLimitError`: `limit`, `bound`, `index`; each a `NumberParserError` |
+| The types of those names, to annotate with | `Reason`, `Constraint`, `Limit`; and of a form's parts, `Sign`, `Radix`    |
 | Write a `float` as text that reads back    | `format_float(value)`                                             |
 
 Every option is passed by keyword. A grammar and a parser are immutable, hashable and equal to
@@ -131,9 +143,10 @@ Each is off unless it is `True`. `1.` and `01` are refused under every grammar, 
 | A number, a rational, a complex, a hexadecimal float |                        128 |       1,024 |
 
 The limit is this library's, and no standard's. It protects a program that takes texts from
-elsewhere and sets no limit of its own. It is in bytes of UTF-8, so that every port refuses the same
-texts, and a number has one byte for each character. A caller who needs longer ones says so in the
-grammar:
+elsewhere and sets no limit of its own. It counts code points, so that every port refuses the same
+texts whatever the width of a character: a `str` is a sequence of them, and a lone surrogate is
+one. A text that is not ASCII is not a number, so the count rarely settles more than a refusal for
+the length. A caller who needs longer ones says so in the grammar:
 
 ```python
 long = NumberGrammar(max_length=1_024)
@@ -142,21 +155,47 @@ NumberParser(long).parse_int("9" * 1_000) == 10**1_000 - 1  # True
 
 - **The length is judged first**, before any character is read. A text past it is refused as a
   `NumberConstraintError` whose constraint is `MAX_LENGTH`, and one that is malformed as a
-  `NumberSyntaxError`. `min_length` sets the least length in the same way.
-- **An `int` and a `Decimal` are held to it twice**: in their text, and in the digits they have when
-  written out with no exponent. So `1e400` is refused though it is short, and the message says
-  which:
+  `NumberSyntaxError`. `min_length` sets the least length in the same way. The message states the
+  limit, in code points:
 
   ```python
   try:
-      NumberParser().parse_decimal("1e400")
+      NumberParser().parse_int("9" * 129)
+  except NumberConstraintError as error:
+      error.constraint  # 'MAX_LENGTH'
+      str(error)  # 'the text is longer than the maximum length of 128 code points'
+  ```
+
+- **An `int` is held to it twice**: in its text, and in the digits it has when written out with no
+  exponent. So `1e400` is refused though it is short, and the message says which:
+
+  ```python
+  try:
+      NumberParser(allow_integral_decimals=True).parse_int("1e400")
   except NumberConstraintError as error:
       error.constraint  # 'MAX_LENGTH'
       str(error)  # 'the value has more than 128 digits when it is written out with no exponent'
   ```
 
-- **It bounds the text and not the value.** `1e12` is four bytes. A caller who wants no large number
-  sets `max`.
+- **A `Decimal` is held to its exponent instead**, IEEE 754 decimal128's: the power of ten of its
+  leading digit lies from -6,176 to 6,144, subnormals included. A value past either end is refused
+  as the limit `EXPONENT`, a `NumberLimitError` whose `bound` is the end it passed and whose `index`
+  is `None`, which no option moves. It is judged from the text's digits and exponent, before the
+  `Decimal` is made, after the length and before the bounds and the step, so `1e1000000000` costs no
+  more than `1e6145`. `1e200`, `1e1024` and `1e-6176` are read at the default length. A zero is read
+  whatever its exponent, with its places clamped to 0 to 6,176: `0e-9999` is `Decimal('0E-6176')`.
+
+  ```python
+  try:
+      NumberParser().parse_decimal("1e6145")
+  except NumberLimitError as error:
+      error.limit  # 'EXPONENT'
+      error.bound  # 6144
+      str(error)  # 'the exponent of the value is outside the range of decimal128, -6176 to 6144'
+  ```
+
+- **It bounds the text and not the value.** `1e12` is four code points. A caller who wants no
+  large number sets `max`.
 - **A scan has no limit.** It builds nothing.
 - **A text past 1,024 is not read by this library**, and no option lifts that. It takes a parser of
   one's own.
@@ -191,7 +230,7 @@ price.try_parse_decimal("19.905")  # None
   ```
 
 - **A `float` past the greatest is an infinity**, as IEEE 754 rounds it. `refuse_overflow` refuses
-  it instead:
+  it instead, as the constraint `REFUSE_OVERFLOW`, which has no index and no bound:
 
   ```python
   NumberParser().parse_float("1e999")  # inf
@@ -207,8 +246,8 @@ price.try_parse_decimal("19.905")  # None
 A binary128 and a binary256, `float128` and `float256`, are not supported. That is a decision on
 what the library is for. Both are rare in data interchange, and call for handling of the caller's
 own, and Python has no built-in type for either. In place of them, the form of a number holds its
-text whole, whatever its exponent. Its exact decimal does not cover the range: it has at most 1,024
-digits written out, where a binary128 goes to about 1.19e4932.
+text whole, whatever its exponent. Its exact decimal covers a binary128's range, which goes to about
+1.19e4932, and not a binary256's: its exponent is held to decimal128's.
 
 ## The form
 
@@ -245,14 +284,7 @@ grammar.parse_complex("3-4.50i").to_complex()  # Complex(real=Decimal('3'), imag
 ```
 
 **Two forms are equal where each part is written alike**, and `1.5` and `1.50` are two forms. A
-`FloatForm` and a `ComplexForm` also hold the `max_length` of the grammar that read them, since
-their exact value is held to it. It counts with the parts, so that equal forms answer alike:
-
-```python
-short = NumberGrammar().parse("1e500")
-short.max_length  # 128
-short == long.parse("1e500")  # False
-```
+form holds no limit of the grammar that read it: `1e500` is the same form under any `max_length`.
 
 Only a grammar makes a form.
 
@@ -280,13 +312,17 @@ Only a grammar makes a form.
   json.loads('{"a": 1.10}', parse_float=exact.parse_decimal)  # {'a': Decimal('1.10')}
   ```
 
-- **The reasons are five**: `CHARACTER`, `END`, `DECIMAL`, `SPECIAL_VALUE` and `RANGE`. A
-  constraint is the name of its option in upper case, such as `EXCLUSIVE_MIN`. The reason, the index
-  and the constraint are the same in every port, and a message is this port's own.
-- **A refusal can be logged whatever the text.** Its message shows one character at most, and a
-  control character or one beyond ASCII as an escape, and no attribute holds the text. The traceback
-  of an error that was caught does hold it, as any exception's does. A caller who keeps errors drops
-  that with `error.with_traceback(None)`.
+- **The reasons are four**: `CHARACTER`, `END`, `DECIMAL` and `SPECIAL_VALUE`. A constraint is the
+  name of its option in upper case, such as `EXCLUSIVE_MIN`, or `REFUSE_OVERFLOW`; its `bound` is
+  the figure of `MIN_LENGTH` or `MAX_LENGTH`, and `None` for every other. A limit is `EXPONENT` or
+  `RANGE`, an `int64`'s range, with the end it passed as `bound`. The reason, the index, the
+  constraint and the limit are the same in every port, and a message is this port's own. A minor
+  version may add a reason, a constraint or a limit; a caller that matches every one keeps a
+  default arm.
+- **A refusal can be logged whatever the text.** Its message states the reason, the index and,
+  for a length, the limit, and shows no character of the text. No attribute holds the text. The
+  traceback of an error that was caught does hold it, as any exception's does. A caller who keeps
+  errors drops that with `error.with_traceback(None)`.
 - **An argument of the wrong type is a `TypeError`**, also from a read whose name begins `try_`. A
   text is a `str`, so bytes are decoded first.
 - **`format_float` writes a `float` so that it reads back.** A finite one is as `repr` writes it. A
@@ -296,8 +332,8 @@ Only a grammar makes a form.
 ## Speed
 
 A scan takes time in line with the number it finds, and a document's numbers time in line with the
-document. Every other read is of at most 1,024 bytes. Measured on Python 3.15, on one machine, and
-only indicative:
+document. Every other read is of at most 1,024 code points. Measured on Python 3.15, on one
+machine, and only indicative:
 
 | Read                                                        |            Time | Python's own |
 | ----------------------------------------------------------- | --------------: | -----------: |
@@ -307,14 +343,14 @@ only indicative:
 | `parse_float32("-1234.56")`                                 |          1.5 µs |              |
 | `parse("-1234.56")`, to its form                            |          1.1 µs |              |
 | 1,024 digits, to a `float`, a `Decimal` and an `int`        |  2.4, 26, 10 µs |              |
-| The slowest found: 1,024 bytes to a binary32, with the widest bounds and step | 880 µs |              |
+| The slowest found: 1,024 characters to a binary32, with the widest bounds and step | 880 µs |              |
 | `scan`, each of the 400,000 numbers of 4 MB                 |          0.8 µs |              |
 
 ## Conformance
 
 The library passes every case of the project's conformance suite that it asks, kept at the hub, at
-the commit its file `SUITE_PIN` names. It skips the 725 cases of the capability `octets`, which a
-port that reads no octets lacks, and runs the other 7,126. A `bytes` is a `TypeError` here.
+the commit its file `SUITE_PIN` names. It skips the 779 cases of the capability `octets`, which a
+port that reads no octets lacks, and runs the other 7,223. A `bytes` is a `TypeError` here.
 
 ## Building
 
@@ -337,8 +373,9 @@ examples of this page.
 ## Issues and contributions
 
 This library is the Python port of the ltr8-number project, whose hub is
-[ltr8-io/ltr8-number](https://github.com/ltr8-io/ltr8-number). The same version number means the
-same behaviour in each port. The project's documentation is published at https://ltr8.io.
+[ltr8-io/ltr8-number](https://github.com/ltr8-io/ltr8-number). Every port at the same `MAJOR.MINOR`
+has the same surface and gives the same answers; the patch is each port's own. The project's
+documentation is published at https://ltr8.io.
 
 A problem with this library is reported at the hub's
 [issues](https://github.com/ltr8-io/ltr8-number/issues). Pull requests are not accepted here: the

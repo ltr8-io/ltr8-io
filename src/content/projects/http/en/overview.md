@@ -70,7 +70,7 @@ read.
 - **Every spelling of a media type is one value.** The type, the subtype and the parameters' names
   are in lower case, and so is the value of `charset`, which RFC 9110 section 8.3.2 makes
   case-insensitive. A quoted value is read to the characters it stands for, and the parameters
-  stand in the order of their names. A media type is made only by a read.
+  stand in the order of their names. A media type is made only from a text.
 - **A media type is written in one canonical text**: the type, `/`, the subtype, and for each
   parameter `;`, the name, `=` and the value, a token where it is a non-empty run of token
   characters and otherwise a quoted string with `"` and `\` escaped, with no whitespace. The RFCs
@@ -81,8 +81,10 @@ read.
   that breaks two rules is refused for the first in one order: the `/`, a media range, the type by
   its length and then its characters, the subtype the same way, then each parameter from the left.
   The reason, the index and the option named are the same in every port; the message is each
-  port's own.
-- **A text is bounded before it is read.** A media type longer than 1,024 octets of UTF-8 is
+  port's own. A refusal holds nothing of the text, in a field or in its message, so it can be
+  logged: a refusal by an option holds no media type, and the parser's `violation` (`Violation` in
+  the Go) names the option that a media type breaks.
+- **A text is bounded before it is read.** A media type longer than 1,024 code points is
   refused before any of it is read, whatever else is wrong with it, by a refusal that names the
   option and no index. A caller raises the limit to 8,192 at most, and may set a least length. The
   length is of the text as it is written, its whitespace and its quoting with it. The limits are the
@@ -100,8 +102,9 @@ read.
 - **It does not do more than read and write the value.** It knows no registry, so any type, subtype
   and parameter of the grammar is read. It joins and decodes no parameter of RFC 2231: `title*` is
   read as written.
-- **It has no dependencies.** The Python and the Go use their standard libraries alone, and the
-  Rust needs `alloc` and not the standard library.
+- **It has one dependency, of the same family.** Each port depends on ltr8-unicode-units, which
+  counts a text's code points, and on nothing else outside its standard library. The Rust needs
+  `alloc` and not the standard library.
 
 ## Where the implementations differ
 
@@ -118,8 +121,8 @@ The contract is the same; its spelling follows the language. The hub
 | The canonical text | `toString()` | `mediaTypeText(mediaType)` | `str(media_type)` | `mediaType.String()` | `Display`, `media_type.to_string()` |
 | Equality | `equals`, `hashCode` | `mediaTypesEqual(a, b)` | `==`, `hash` | `mediaType.Equal(other)` | `Eq`, `Hash` |
 | A parser with options | `MediaType.parser()` … `build()` | `mediaTypeParser(options)` | `MediaTypeParser(max_length=..., types=...)`, each option by keyword | `NewMediaTypeParser(MediaTypeParserOptions{...})` | `MediaTypeParser::builder()` … `.build()` |
-| A text that is no media type | `MediaTypeSyntaxException` | `MediaTypeSyntaxError`, a `SyntaxError` | `MediaTypeSyntaxError`, a `ValueError` | `*MediaTypeSyntaxError` | `MediaTypeError::Syntax` |
-| A text or a media type the options refuse | `MediaTypeConstraintException` | `MediaTypeConstraintError`, a `RangeError` | `MediaTypeConstraintError`, a `ValueError` | `*MediaTypeConstraintError` | `MediaTypeError::Constraint` |
+| A text that is no media type | `MediaTypeSyntaxException` | `MediaTypeSyntaxError`, a `SyntaxError` | `MediaTypeSyntaxError`, a `ValueError` | `*MediaTypeSyntaxError` | `MediaTypeParserError::Syntax` |
+| A text or a media type the options refuse | `MediaTypeConstraintException` | `MediaTypeConstraintError`, a `RangeError` | `MediaTypeConstraintError`, a `ValueError` | `*MediaTypeConstraintError` | `MediaTypeParserError::Constraint` |
 | The reasons | `NO_SLASH` … `DUPLICATE_PARAMETER` | the same, as strings | the same, as strings | `MediaTypeReasonNoSlash` … | `NoSlash` … |
 | An index counts | UTF-16 units | UTF-16 units | code points | bytes | bytes |
 | No index | -1 | absent | `None` | -1 | `None` |
@@ -127,14 +130,11 @@ The contract is the same; its spelling follows the language. The hub
 Beside the spelling, a user meets these differences, none of which changes an answer:
 
 - **What a text is.** The Java and the TypeScript read a string, and an index counts UTF-16 units.
-  The Python reads a `str` and no `bytes`, and an index counts code points. The Go and the Rust
-  have one read of a text and of octets that may be no UTF-8, and an index counts bytes. An index is
-  the same in each where every character before it is ASCII.
-- **What a refusal holds.** A refusal by an option holds the media type in the Java and the
-  TypeScript, so a caller who takes it after all reads no text again, and their messages quote the
-  text, shortened and with its controls escaped. A refusal in the Python, the Go and the Rust holds
-  nothing of the text, so it can be logged; a caller there reads the text with no option on the
-  media type and asks the parser's `violation` or `Violation` which option it breaks.
+  The Python reads a `str` and no `bytes`, and an index counts code points. The Go and the Rust have
+  one read of a text and of octets that may be no UTF-8, and an index counts bytes. An index is the
+  same in each where every character before it is ASCII. It parts for a media range alone, whose `*`
+  is looked for before the type's characters are judged: `é/*` is refused at 2 by the Java, the
+  TypeScript and the Python, and at 3 by the Go and the Rust.
 - **No index.** A refusal for `NO_SLASH` has none. The Java and the Go answer -1, the TypeScript
   leaves the index absent, and the Python and the Rust answer `None`; in Python -1 would be an
   index, of the last character.
@@ -142,16 +142,16 @@ Beside the spelling, a user meets these differences, none of which changes an an
   as the standard library's `re` takes them; in each an index counts from the start of the whole
   text. The Go and the Rust read a slice, and theirs counts from the slice's start. The TypeScript
   has no read of a part.
-- **Entry points in one port alone.** The Java has a read that hands the parts of a text to the
-  caller's own functions, and `HeldMediaTypes`, which answers a held instance for each of a fixed
-  set of media types. The TypeScript has `mediaTypeOptionViolations`, every way options admit
-  nothing, as data. The Go's `MediaType` is text to an encoder and from a decoder, by `MarshalText`
-  and `UnmarshalText`, which reads to the default length of 1,024 octets.
+- **Entry points in some ports alone.** The Java has a media type made from where its parts stand in
+  a text, a read that hands those parts to the caller's own functions, and `HeldMediaTypes`, which
+  answers a held instance for each of a fixed set of media types. The TypeScript has
+  `mediaTypeOptionViolations`, every way options admit nothing, as data. The Go's `MediaType` is
+  text to an encoder and from a decoder, by `MarshalText` and `UnmarshalText`, which reads to the
+  default length of 1,024 code points. The Go and the Rust have no name for what a parser was made
+  of.
 - **Equality in the Go is `Equal`.** A `MediaType` there holds a slice, so `==` on two does not
   compile, and the zero `MediaType`, which no read gives, is the value beside an error. In the
   Python it is `==`, and two equal media types have one hash.
-
-No port is released. Each is in development, on its repository's `main`.
 
 ## Origin
 

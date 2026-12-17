@@ -3,7 +3,7 @@ title: "ltr8-internet-rust"
 description: "ltr8-internet is a Rust library that reads the identifiers of a network, each by the standard that defines it, strictly, and refuses a text with a reason and a place:"
 source:
   repository: ltr8-internet-rust
-  ref: "0b7cdd7"
+  ref: "v1.0.0"
   path: README.md
 ---
 
@@ -20,20 +20,31 @@ defines it, strictly, and refuses a text with a reason and a place:
 - mailboxes: RFC 5321, RFC 5322 and RFC 6531;
 - Punycode, which it reads and writes.
 
-It uses `core::net` for an address, needs no standard library, uses no `unsafe`, and has one
-dependency, which is of the ltr8 family. It is the Rust port of the ltr8-internet project, one
-library in several languages, whose hub is
-[ltr8-io/ltr8-internet](https://github.com/ltr8-io/ltr8-internet). The documentation of the ltr8
-libraries is published at https://ltr8.io.
+It uses `core::net` for an address, needs no standard library, uses no `unsafe`, and has two
+dependencies, both of the ltr8 family: ltr8-unicode-units and ltr8-unicode-identifier. It is the
+Rust port of the ltr8-internet project, one library in several languages, whose hub is
+[ltr8-io/ltr8-internet](https://github.com/ltr8-io/ltr8-internet). This port's page is
+https://ltr8.io/internet/rust/, and the documentation of the ltr8 libraries is published at
+https://ltr8.io.
 
-Nothing is released yet, and the dependency is a commit of ltr8-unicode-identifier-rust, which
-moves to its released version before this port is released.
+## Install
+
+```sh
+cargo add ltr8-internet
+```
+
+Or in `Cargo.toml`:
+
+```toml
+[dependencies]
+ltr8-internet = "1.0"
+```
 
 ## Use
 
 ```rust
 use ltr8_internet::{
-    HostName, IriParser, Ipv4NetworkParser, Ipv4Network, UriTemplate, Value, parse_ipv6,
+    HostName, Ipv4Network, Ipv4NetworkParser, IriParser, UriTemplate, Value, parse_ipv6,
 };
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -93,13 +104,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 | `UriTemplate`, `UriTemplateParser`, `Value`, `Variables` | A template, its variables and `expand`; options `min_length`, `max_length`, `max_level` |
 | `decode_punycode`, `encode_punycode` | RFC 3492 |
 | `idna_property`, `IdnaProperty`, `idna_unicode_version` | A code point's IDNA2008 property, and the Unicode version it comes from |
+| `idna_character_violation`, `idna_has_right_to_left`, `idna_bidi_violation`, `IdnaBidiRule` | The place, in bytes, of the first character of a label that RFC 5892 does not permit; whether RFC 5893's Bidi rule applies to it; and the first of its six conditions that it breaks |
 | `BuildError` | Options that make no parser |
-| the `*Error`, `*Reason`, `*Constraint` types | A refusal: `Syntax { reason, index }` or `Constraint { constraint }` |
+| the `*Error`, `*Reason`, `*Constraint` types | A refusal: `Syntax { reason, index }` or `Constraint { constraint }`, with `bound` of an Iri, a mailbox and a URI Template; of Punycode, `Limit { limit, bound, index }` |
 
 A text is anything that gives its bytes (`T: AsRef<[u8]> + ?Sized`), and an index counts bytes. The
 text may be no UTF-8: an octet that is none is refused where it stands, as any other character
 that the text may not hold there is. Every reason has a stable `code()` and a `name()`, and every
-public enum is `#[non_exhaustive]`. The parsers of a family of
+public enum is `#[non_exhaustive]`. A minor version may add a reason or a constraint; a caller
+that matches every one keeps a default arm. The parsers of a family of
 options are values: parsers made of the same options once resolved are equal, and a setter at its
 default is the same as one left out.
 
@@ -117,8 +130,9 @@ errata were not read. A reading of the standards is left to the reviewer, and to
 The limits are the library's, and not the standards': the standards bound a label, a host name,
 and a mailbox's local part and domain, but no reference, template or whole mailbox. A type that
 has an option for it has a default maximum, which a caller can raise to eight times it and no
-further. A length is octets of UTF-8, as the text is written, and is judged before any octet is
-read, `min_length` first.
+further. A length is code points of the text as it is written, each ill-formed subpart of UTF-8
+counting one (Unicode section 3.9), and is judged before the text is parsed, `min_length` first. A
+text is read no further than its limit allows, which ltr8-unicode-units decides.
 
 | Type | Default | Upper bound |
 |---|---|---|
@@ -126,10 +140,13 @@ read, `min_length` first.
 | URI Template (`UriTemplateParser`) | 8,192 | 65,536 |
 | Mailbox, with `allow_dot_atom_domain` | 1,024 | 8,192 |
 
-- **A text past a limit** is refused as a constraint, `Constraint { constraint: MaxLength }` (or
-  `MinLength`), with no index, and the message says octets of UTF-8: "more octets of UTF-8 than the
-  max_length option admits". A text that is malformed is a `Syntax` refusal with a reason and an
-  index, so the two are told apart by the variant. The `is_valid` of a parser answers only whether.
+- **A text past a length option** is refused as a constraint, `Constraint { constraint: MaxLength,
+  bound }` (or `MinLength`), with no index, and the message says code points: "more code points than
+  the max_length option admits". The `bound` is `Some` of the figure the length was held to, in code
+  points, `min_length` or `max_length` (the default where it is not set), and `None` for every other
+  option; it is the option's figure, and nothing of the text. A text that is
+  malformed is a `Syntax` refusal with a reason and an index, so the two are told apart by the
+  variant. The `is_valid` of a parser answers only whether.
 - **The mailbox row** applies only with `allow_dot_atom_domain`. Without it the standards bound the
   local part (64 octets, RFC 5321) and the domain (253 octets as A-labels), and a builder given
   `min_length` or `max_length` makes no parser: `build()` gives a `BuildError`.
@@ -137,9 +154,14 @@ read, `min_length` first.
   their length is not judged before the text is read. A host name is bounded by the standard's own
   limits, 63 octets a label and 253 octets a name, as A-labels, and a longer text is refused as a
   label or a name after its labels are read (`LABEL_TOO_LONG`, `NAME_TOO_LONG`), so a text of
-  1 MiB costs as much an octet as a short one (see the costs). Punycode is held to 256 octets, which
-  is the library's limit and not RFC 3492's, and a longer text is refused with the reason
-  `TOO_LONG` before any octet is read.
+  1 MiB costs as much an octet as a short one (see the costs). Punycode is held to 256 code points,
+  which is the library's limit and not RFC 3492's, and a longer text is refused as
+  `PunycodeError::Limit { limit: PunycodeLimit::TooLong, bound: 256, index }` before the text is
+  decoded: the index is 0 of a text read, and none of a text written.
+- **Every family's error is its `...ParserError`**, the enum of the kinds it refuses (`Syntax`,
+  `Constraint`, and for Punycode `Limit`), and `#[non_exhaustive]`: a later version may add a kind,
+  so a `match` on it keeps an arm for the rest. `EuiError` and `HostError` have one kind and no
+  base.
 - **A host and port** is bounded by its host, as a host name is. A port's digits are not bounded,
   and leading zeros are read as the number: `a:00000001` is port 1, and so is the same with a
   million zeros.
@@ -151,16 +173,16 @@ read, `min_length` first.
 To raise a default:
 
 ```rust
-use ltr8_internet::{IriConstraint, IriError, IriParser};
+use ltr8_internet::{IriConstraint, IriParser, IriParserError};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let text = format!("http://example.com/{}", "a".repeat(10_000));
-    // The default of 8,192 octets refuses it, for its length.
+    // The default of 8,192 code points refuses it, for its length.
     assert!(matches!(
         IriParser::iri_builder().build()?.parse(&text),
-        Err(IriError::Constraint { constraint: IriConstraint::MaxLength, .. })
+        Err(IriParserError::Constraint { constraint: IriConstraint::MaxLength, .. })
     ));
-    // A parser raised to 16,384 octets reads it. The most that can be asked is 65,536.
+    // A parser raised to 16,384 code points reads it. The most that can be asked is 65,536.
     let parser = IriParser::iri_builder().max_length(16_384).build()?;
     assert!(parser.is_valid(&text));
     assert!(IriParser::iri_builder().max_length(65_537).build().is_err());
@@ -170,12 +192,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 ## What the suite runs
 
-8,597 cases in 40 families: 8,469 run and pass, and 128 are skipped for a capability the port
-lacks. A Rust `str` holds no lone surrogate, so the 114 cases of `lone_surrogates` (and the 5 of
+8,662 cases in 40 families: 8,532 run and pass, and 130 are skipped for a capability the port
+lacks. A Rust `str` holds no lone surrogate, so the 116 cases of `lone_surrogates` (and the 5 of
 `NOT_UNICODE`) are skipped, and so are the 14 of `other_family_network`, which asks for an address
 of the one family from a network of the other, which this port's types do not hold. 20 cases state
 an option that no Rust type holds (a length below 0, above 255 or above 65,535) and run as
-refusals of the options. The 1,511 cases of `octets` run, since a read takes bytes.
+refusals of the options. The 1,541 cases of `octets` run, since a read takes bytes.
 
 ## How much it costs
 
@@ -191,35 +213,37 @@ asserts what it prints, and asserts that nothing it tries is dearer than the sha
 | Host name | the same, 1 MiB, refused for its length | 1,048,505 | 40 to 47 | 0 |
 | Host and port | a name of 15 CJK in a label, and a port | 259 | 20 to 21 | 1.5 |
 | Reference | queries and fragments | 8,192 / 65,536 | 2.8 to 3.1 | 1.0 |
-| URI Template | names of one letter in descending order | 8,192 / 65,536 | 22 to 25 | 4.0 |
-| Mailbox | atoms of one letter | 1,024 / 8,192 | 2.3 to 2.8 | 1.0 |
+| URI Template | names of one letter in descending order | 8,192 / 65,536 | 22 to 25 | 5.0 |
+| Mailbox | atoms of one letter | 1,024 / 8,192 | 2.3 to 3.1 | 1.0 |
 | Punycode | digits that insert at the front | 256 | 10 to 12 | 2.0 |
 
 A host name is judged label by label and refused for its length only when its last label is
 read, so a text of 1 MiB costs as much an octet as one of 443 and holds no memory while it is read:
 the cost is linear in the text. A template's cost is where its names are ordered once, to find the
 first use of each: it is the same an octet at 8,192 octets as at 65,536, and its memory, while it
-is read, is the place of each name and their order, 2 bytes each, which is 4 times a text of names
-of one letter, and none of it is kept.
+is read, is the place of each name, 4 bytes, and their order, 2 bytes, which is 5 times a text of
+names of one letter, and none of it is kept.
 
 **Kept memory.** A value keeps no more than its size. A host name is one allocation of the A-label
 and the U-label forms, and a template, a reference and a mailbox are the text and, for a template,
-two bytes for the place of each of its names. A test counts every allocation and its bytes
+four bytes for the place of each of its names. A test counts every allocation and its bytes
 (`tests/allocations.rs`): a read of a host name is one, a template `{a}{b}{a}` is four and the two
-that are kept hold 9 and 4 bytes. A refusal allocates nothing.
+that are kept hold 9 and 8 bytes. A refusal allocates nothing.
 
 **Size.** `size_of`, from `examples/sizes.rs`: `HostName` 24 bytes, `Mailbox` 24, `UriTemplate`
 40, `Iri` 96, `Host` 32, `HostPort` 40, `Ipv4Network` 5, `Ipv6Network` 17. The compiled code,
 summed over the sections of each release `rlib` for `thumbv7m-none-eabi` with
 `scripts/section-sums.py` (text, read-only data, data and bss; debug sections left out), is
-107,812 bytes for this crate, of which the reads that are generic over `T` are counted where a
-program uses them and not here, and 355,356 for ltr8-unicode-identifier, whose tables are 275,754
+109,941 bytes for this crate, of which the reads that are generic over `T` are counted where a
+program uses them and not here, and 360,272 for ltr8-unicode-identifier, whose tables are 276,232
 of them, and 155,892 for `unicode-normalization`.
 
 ## Requirements
 
-Rust 1.85 or later, edition 2024. The crate is `#![no_std]` and needs `alloc`. Its one dependency
-is ltr8-unicode-identifier, and what that brings: `unicode-normalization`, `tinyvec` and
+Rust 1.85 or later, edition 2024. The crate is `#![no_std]` and needs `alloc`: it builds for a
+target that has `alloc` and no `std`, and ltr8-unicode-units, which it depends on, needs `alloc`
+too (ltr8-io/ltr8-unicode-units#30). Its dependencies are ltr8-unicode-units, which brings nothing,
+and ltr8-unicode-identifier, and what that brings: `unicode-normalization`, `tinyvec` and
 `tinyvec_macros`. A test checks that nothing else is there.
 
 ## Building
@@ -237,9 +261,10 @@ cargo build --locked --target thumbv7m-none-eabi
 
 ## Issues and contributions
 
-Every port of the project answers the same questions, and the same version number means the same
-answers in each, but for the
-[differences the hub lists](https://github.com/ltr8-io/ltr8-internet/blob/main/docs/differences.md).
+Every port of the project answers the same questions. The ports agree on `MAJOR.MINOR`, and the
+patch is each port's own, so every port at `1.0.x` gives the answers of the suite at `1.0`, but for
+the [differences the hub
+lists](https://github.com/ltr8-io/ltr8-internet/blob/main/docs/differences.md).
 
 A problem with this library, or with the project, is reported at the hub's
 [issues](https://github.com/ltr8-io/ltr8-internet/issues), whichever port it concerns. Pull
@@ -252,4 +277,5 @@ policy in full.
 
 Copyright (c) 2026, [Litterat Pty Ltd](https://litterat.io).
 
-Apache License 2.0; see [LICENSE](https://github.com/ltr8-io/ltr8-internet-rust/blob/main/LICENSE).
+Apache License 2.0; see
+[LICENSE](https://github.com/ltr8-io/ltr8-internet-rust/blob/main/LICENSE).

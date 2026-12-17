@@ -4,7 +4,7 @@ tagline: Text counted, judged and quoted in Unicode's units.
 summary: >-
   ltr8-unicode-units measures text in Unicode's units: code points, UTF-8 octets and UTF-16 units.
   It reads UTF-8 strictly, refuses what is not UTF-8 with a reason and an index, and quotes a
-  refused text for a message. It is to be the base the other ltr8 libraries count length by.
+  refused text for a message. It is the base most of the other ltr8 libraries count length by.
 description: >-
   ltr8-unicode-units counts and judges text in code points, UTF-8 octets and UTF-16 units, reads
   UTF-8 as the Unicode Standard judges it, and quotes refused text for a message, in Java,
@@ -68,8 +68,12 @@ Unicode Standard gives the answer, the cases take it from Table 3-7 and section 
   code points, and only where it is faster. Where it would answer differently, the port's own scan
   answers.
 
-The library holds no Unicode data that changes between versions. Graphemes, normalization and case
-are [ltr8-unicode-identifier](/unicode-identifier/)'s.
+The library holds no Unicode data that changes between versions, and no port has a dependency.
+Graphemes, normalization and case are [ltr8-unicode-identifier](/unicode-identifier/)'s.
+
+The ports agree on a version's major and minor numbers. A minor or a major release changes what a
+caller sees, and is made in every port together. A patch is one port's own fix, which changes
+nothing of the surface and no answer of the suite, and moves no other port's number.
 
 ## Where the implementations differ
 
@@ -85,11 +89,15 @@ difference](https://github.com/ltr8-io/ltr8-unicode-units/blob/main/docs/differe
 changes an answer. A Go `string` and a Rust `&str` cannot hold a lone surrogate, so those two ports
 have nothing to find or count of one. Python's `str` holds surrogates as code points, so a high
 surrogate followed by a low one is two lone surrogates there, where Java and TypeScript read one
-pair. Go and Rust take no range of a text: a caller slices it. The steps through a text by UTF-16
-index are Java's and TypeScript's; the other ports loop over a text in their own language's way.
+pair. Go and Rust take no range of a text: a caller slices it. Python clamps a range to the text, as
+its `re` does, where Java and TypeScript refuse one outside it. Rust's limits and indexes are
+`usize`, which holds no value below zero. A Go `string` that is not UTF-8 is answered as the text
+its octets decode to, each maximal subpart one code point. The steps through a text by UTF-16 index
+are Java's and TypeScript's; the other ports loop over a text in their own language's way.
 
 ## Origin
 
 The Java and TypeScript implementations were first written inside TSON's own, and moved into
-repositories of their own. The library is to be the base of the family: the other ltr8 libraries
-are to count a text's length in code points, and quote a refused text, through it.
+repositories of their own. The library is the base of the family: most ports of the other ltr8
+libraries depend on it to count a text's length in code points, and their callers quote a refused
+text with it.

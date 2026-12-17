@@ -7,8 +7,8 @@ summary: >-
   that look alike.
 description: >-
   ltr8-unicode-identifier validates names written in Unicode: identifier syntax (UAX #31),
-  normalization (UAX #15), and confusable and mixed-script detection (UTS #39). It is released in
-  Java and TypeScript, and in development in Python, Go and Rust.
+  normalization (UAX #15), and confusable and mixed-script detection (UTS #39), in Java,
+  TypeScript, Python, Go and Rust.
 ---
 
 ## What it implements
@@ -31,9 +31,10 @@ string be trusted as a name?
 
 - **Is this text an identifier?** An identifier profile judges a string, and a refusal names the
   rule broken, the index and the code point.
-- **What name does this text make?** A parser of identifiers reads a text under a profile and a
-  length in bytes of UTF-8, and answers the name to store, in the profile's form, or why it refuses
-  the text. Every implementation has one on its `main`, and no release holds it yet.
+- **What name does this text make?** A parser of identifiers reads a text under a profile and the
+  lengths it admits, in code points, and answers the name to store, in the profile's form, or why it
+  refuses the text: the rule it breaks, a length the parser declines, or one of two limits no
+  option moves, a text over 8,192 code points and more than 30 marks in a row.
 - **Which form do I compare in?** NFC, NFD, NFKC, NFKD and `NFKC_Casefold`, and a fold of ASCII
   letters alone, each applied to text or asked of it.
 - **Does this name read like another?** Two strings are confusable exactly when their skeletons
@@ -58,7 +59,9 @@ settled by reading the standard.
   UTS #39's tables and the rules that changed with the version, and nothing else.
 - **A property the host answers is asked of the host.** A table is carried only for what the host
   does not answer, or answers for another version. A table of a newer version than the host's
-  answers nothing for a character the host does not assign.
+  answers nothing for a character the host does not assign. The Go's script is the one property a
+  host answers and is not asked: Go's tables give a character of a later version no script, so the
+  Go answers from its own table of 18.0, narrowed by the characters the Go assigns.
 - **No policy.** The caller chooses the profile, the level and the form, and the implementation
   answers what that choice admits. The words of a refusal a format shows its users are the
   format's.
@@ -73,17 +76,17 @@ settled by reading the standard.
   mapping over the text in NFD, then NFC, so that two spellings of one text fold to one string.
 - **A skeleton is UTS #39 §4's**: NFD, the default ignorable code points removed from Unicode 15.1,
   the mapping, and NFD again.
-- **It depends on nothing** but its platform. Where a language's standard library has no
-  normalization, it depends on one package for that alone: `golang.org/x/text` in Go and
-  `unicode-normalization` in Rust.
+- **It depends on the ltr8 family alone.** Every implementation counts a length, and quotes text it
+  must show, through [ltr8-unicode-units](/unicode-units/), and depends on nothing else but its
+  platform. Where a language's standard library has no normalization, it depends on one package for
+  that alone: `golang.org/x/text` in Go and `unicode-normalization` in Rust.
 
 ## Unicode versions
 
 Each implementation asks its host what the host answers. The data that changes for characters that
 already exist, which is UTS #39's two data files, is carried for a range of Unicode versions, so a
-caller can judge by the host's version or force another. On each repository's `main` every
-implementation carries Unicode 15.0, 15.1, 16.0, 17.0 and 18.0. At 1.0.1 the Java carries the
-same, and the TypeScript 16.0, 17.0 and 18.0.
+caller can judge by the host's version or force another. Every implementation carries Unicode 15.0,
+15.1, 16.0, 17.0 and 18.0.
 
 - **The Java** carries the script extensions for each version too, since the JDK does not answer
   them.
@@ -117,29 +120,31 @@ The questions are the same; their spelling follows the language.
 | A text that is not well formed | holds a lone surrogate | holds a lone surrogate | holds a lone surrogate | holds bytes that are no UTF-8 | only a parser's: bytes that are no UTF-8 |
 | A script | `Character.UnicodeScript`, the JDK's | its long name as a string, such as `'Old_Italic'` | its long name as a `str` | `Script`, its long name as a string | `Script`, whose `name()` is its long name |
 | A refusal's message | the Java's own words | the TypeScript's own words, naming the runtime's Unicode version where its data decided | the Python's own words, with no character of the text | the Go's own words, with no character of the text | the Rust's own words, with no character of the text |
-| A parser's refusal of a text its form changed | holds the value, `e.value()` | holds the value, `error.value` | holds no value: `error.in_value` says the index is into the form | holds no value: `err.InForm` says the index is into the form | holds the value, `value` |
+| The value of a text a parser refuses | given to the caller's `syntax` function, with the index in it; no refusal holds it | none held: the caller applies the profile's form | none held: the caller applies the profile's form | none held: the caller applies the profile's form | none held: the caller applies the profile's form |
 | A parser's greatest length of 0 | refused | refused | refused | the default, 256 | refused |
 | `Script_Extensions` under a forced version | the forced version's, from a carried table | the runtime's | the forced version's, from a carried table | the forced version's, from a carried table | the forced version's, from a carried table |
 | U+200C and U+200D on a host of Unicode 15.0 | `XID_Continue` and `ID_Continue`, as from Unicode 15.1 | neither, as the runtime answers | neither, as Python 3.12 answers | neither, as Go 1.26 answers | no such host: its tables are of 18.0 |
-| A dependency | none | none | none | `golang.org/x/text`, for the forms | `unicode-normalization`, for the forms |
+| A dependency | `ltr8-unicode-units` | `@ltr8/unicode-units` | `ltr8-unicode-units` | `ltr8.io/unicode-units`, and `golang.org/x/text` for the forms | `ltr8-unicode-units`, and `unicode-normalization` for the forms |
 | A caller's error | `IllegalArgumentException`, `NullPointerException` or `IndexOutOfBoundsException` | `RangeError` | `TypeError` or `ValueError` | a panic | a panic |
 
 The Java and the TypeScript answer alike over every code point and the texts compared, on runtimes
 of Unicode 15.0 to 18.0, but for the rows on `Script_Extensions` and on the joiners. The Rust is
 compared on runtimes of 18.0 alone, since its tables are of 18.0, and answers as the two do there
 but for the texts that hold a lone surrogate, which no Rust `str` holds, and the `Script_Extensions`
-the TypeScript answers otherwise. The Go is compared on a runtime of 17.0, and the Python on
-runtimes of 16.0 and 17.0. They answer as the Java and the TypeScript do but for three things: they
-keep apart the two halves of a surrogate pair that a form or a skeleton brings together, where the
-Java and the TypeScript join them into one character; the Go reads a greatest length of 0 as the
-default; and `Script_Extensions` under a forced version. A parser is on every implementation's
-`main`, and no release holds one yet. The hub lists
+the TypeScript answers otherwise. The Go is compared on runtimes of 15.0 and 17.0, and the Python on
+runtimes of 15.0, 15.1, 16.0 and 17.0. They answer the joiners as the TypeScript does, and answer as
+the Java and the TypeScript do but for three things: they keep apart the two halves of a surrogate
+pair that a form or a skeleton brings together, where the Java and the TypeScript join them into one
+character; the Go reads a greatest length of 0 as the default; and `Script_Extensions` under a
+forced version. The hub lists
 [where the implementations differ on purpose](https://github.com/ltr8-io/ltr8-unicode-identifier/blob/main/docs/differences.md),
 and why.
 
-The Java and the TypeScript are released, at 1.0.1. The Python, the Go and the Rust are in
-development: each holds a first implementation on its `main`, and none has released anything. A
-new implementation joins at the project's current version once the comparison passes.
+Every implementation is released. The implementations agree on a version's major and minor numbers:
+a minor or a major release changes what a caller sees, and is made in every implementation together,
+once the comparison passes. A patch is one implementation's own fix, and moves no other
+implementation's number. A new implementation joins at the project's current version once the
+comparison passes.
 
 ## Origin
 

@@ -3,7 +3,7 @@ title: "@ltr8/unicode-identifier"
 description: "@ltr8/unicode-identifier is a TypeScript library for validating names written in Unicode. It says whether a string is a valid identifier, puts text into a form in which two spellings of one name are equal, and finds names that look alike. It implements three Unicode standards:"
 source:
   repository: ltr8-unicode-identifier-typescript
-  ref: "v1.0.1"
+  ref: "v1.1.0"
   path: README.md
 ---
 
@@ -28,10 +28,11 @@ equal, and finds names that look alike. It implements three Unicode standards:
 It is the TypeScript port of ltr8-unicode-identifier, one library in several languages, whose hub
 is [ltr8-io/ltr8-unicode-identifier](https://github.com/ltr8-io/ltr8-unicode-identifier). Every
 port answers the same questions, and no port is the reference: the standards are. The project's
-documentation is published at https://ltr8.io.
+documentation is published at https://ltr8.io. The version released is 1.1.0, of the project's
+version 1.1.
 
-It differs from the [Java port](https://github.com/ltr8-io/ltr8-unicode-identifier-java) in one
-deliberate way, which the next section states.
+It differs from the [Java port](https://github.com/ltr8-io/ltr8-unicode-identifier-java) on purpose
+in answering a property always as its host does, which the next section states.
 
 ## It answers as its host does, and says so
 
@@ -49,7 +50,7 @@ identifier character on a host that does not carry that version, and a refusal t
 decided names the version that judged:
 
 ```
-'𞛀': U+1E6C0 at index 0 cannot start an identifier -- Unicode 16.0, the version of this host's character data, does not assign it
+the character at index 0 cannot start an identifier -- Unicode 16.0, the version of this host's character data, does not assign it
 ```
 
 That message is the point. Two hosts on different Unicode versions can disagree about a name, and
@@ -59,8 +60,8 @@ knows to change the host.
 A table is carried only for what no host answers:
 
 - **`Identifier_Status` and the confusables map**, UTS #39's two data files, once for each of
-  Unicode 16.0, 17.0 and 18.0. They change between versions for characters that already existed,
-  so each version has its own.
+  Unicode 15.0, 15.1, 16.0, 17.0 and 18.0. They change between versions for characters that already
+  existed, so each version has its own.
 - **`Joining_Type`, `Canonical_Combining_Class` and `Indic_Syllabic_Category`**, which the rule for
   a joiner's context reads, at Unicode 18.0. A later version states them for the characters it adds
   and leaves the ones it had, so one table answers every host.
@@ -72,8 +73,17 @@ Each is generated from the Unicode data files, byte for byte as unicode.org serv
 
 ## Requirements
 
-- Node 24 or later, or a current browser. The library uses no Node built-in and no DOM API.
-- No dependencies.
+- Node 24 or later, or a browser whose JavaScript engine carries Unicode 15.0 or later, the oldest
+  version carried: Chrome or Edge 110, Firefox 110, or Safari 17 on macOS 14 or iOS 17. Safari
+  answers the property escapes from data of its own and normalizes by the system's, so both must
+  be of 15.0. The library uses no Node built-in and no DOM API.
+- The tests run on Node. The browsers named are the first whose engine's source carries Unicode
+  15.0, and the library has not been run in them.
+- A host older than Unicode 15.0 is not supported. The library still answers there, from 15.0's
+  tables and the host's older properties, and a report names the data `Unicode before 15.0`, but
+  what it answers there is not promised.
+- One dependency, `@ltr8/unicode-units`, of the same family, which counts a text in code points
+  and quotes a profile's added characters where a message names them. Nothing outside the family.
 - ESM and CommonJS builds, with type declarations for each.
 
 ```
@@ -100,7 +110,18 @@ refused?.rule; // 'NOT_START_CHARACTER'
 refused?.index; // 0
 refused?.codePoint; // 0x32, the digit 2
 refused?.message;
-// '2nd_place': U+0032 at index 0 cannot start an identifier -- its Start characters are XID_Start and '_'
+// the character at index 0 cannot start an identifier -- its Start characters are XID_Start and "_"
+```
+
+`identifierViolation` judges a name as it stands. A parser takes the name as it was written, puts it
+in the profile's form and answers the identifier:
+
+```ts
+import { identifierParser } from '@ltr8/unicode-identifier';
+
+const parser = identifierParser({ profile: names });
+parser.parse('Total'); // 'total'
+parser.parse('2nd_place'); // throws an IdentifierSyntaxError: rule 'NOT_START_CHARACTER', index 0
 ```
 
 Two names that read alike share a skeleton, so a set of names can be checked for look-alikes:
@@ -138,8 +159,9 @@ built is a record of `startBase`, `continueBase`, the four sets as sorted code p
 
 `identifierViolation(profile, text)` returns the `Violation` or `undefined`. A violation carries
 its `rule`, the string `index` and `codePoint` where there is one, and a `message` a person can
-read. The text is judged in the profile's form and is never normalized for the caller: text not in
-the form is `NOT_NORMALIZED`, so the name stored is the name compared.
+read, which states the rule and the index and holds nothing of the text. The text is judged in the
+profile's form and is never normalized for the caller: text not in the form is `NOT_NORMALIZED`,
+so the name stored is the name compared.
 
 ```ts
 const header = identifierProfile({
@@ -151,7 +173,7 @@ const header = identifierProfile({
 identifierViolation(header, 'content-type'); // undefined
 identifierViolation(header, 'content--type');
 // { rule: 'MEDIAL_AFTER_MEDIAL', index: 8, codePoint: 45,
-//   message: "'content--type': U+002D at index 8 follows another medial character" }
+//   message: 'the character at index 8 follows another medial character' }
 ```
 
 `identifierEnd(profile, text, from)` is where the name that starts at an index ends, for a
@@ -162,10 +184,146 @@ the form and the joiner contexts of the name found.
 `profileAdmits` their union and `profileAdds` whether a code point is one of the profile's own
 additions. `isXidStart`, `isXidContinue`, `isIdStart` and `isIdContinue` are the bare properties.
 
-Every profile applies UTS #39 §3.1.1.1's rule for a joiner: ZWNJ and ZWJ are `XID_Continue`, so a
-bare profile would admit them anywhere, and they are invisible. `joinerPermitted(text, index)` is
-that rule for the `ZWNJ` or `ZWJ` at an index: admitted where it shapes the text, as between two
-joining Arabic letters or after an Indic virama, and refused inside `ad<ZWNJ>min`.
+Every profile applies UTS #39 §3.1.1.1's rule for a joiner: ZWNJ and ZWJ are `XID_Continue` from
+Unicode 15.1, so a bare profile would admit them anywhere, and they are invisible.
+`joinerPermitted(text, index)` is that rule for the `ZWNJ` or `ZWJ` at an index: admitted where it
+shapes the text, as between two joining Arabic letters or after an Indic virama, and refused inside
+`ad<ZWNJ>min`.
+
+On a host of Unicode 15.0 no profile admits a joiner. UAX #31 for that version says the two "are not
+in XID_Continue", so a name that holds one is refused as `NOT_IDENTIFIER_CHARACTER`, the message
+naming the version that judged, and a profile may not add one, as it may add no invisible character.
+
+### Which identifier is this text?
+
+`identifierParser({ profile, minLength, maxLength })` makes a parser, once, which then reads a text
+in one call. It puts the text in the profile's form, judges the length of what that makes and then
+what it is, as `identifierViolation` does, and answers it: the value. Compare and keep the value
+answered, never the text: `e` and U+0301 read, under a profile in NFC, as the one character `é`.
+
+A text is judged in this order, and refused for the first that refuses it:
+
+1. its length against the input ceiling of 8,192 code points, before anything else is asked of it;
+2. a lone surrogate, at the first;
+3. more than 30 marks in a row, as the text is written;
+4. it is put in the profile's form, which refuses nothing;
+5. the value's length against `minLength`, then against `maxLength`;
+6. the value, by the profile.
+
+| Member           | Answers                                                                              |
+| ---------------- | ------------------------------------------------------------------------------------ |
+| `parse(text)`    | the identifier, or throws                                                            |
+| `tryParse(text)` | the identifier, or `undefined` where the text is refused                             |
+| `isValid(text)`  | whether the text reads                                                               |
+| `refusal(text)`  | why `parse` would refuse the text, with no error made, or `undefined` where it reads |
+| `options`        | what the parser was made with, each default filled in                                |
+
+A refusal is one of three kinds, none a kind of another:
+
+- **The text is no identifier of the profile.** `parse` throws an `IdentifierSyntaxError` and
+  `refusal` answers a record, each with a `rule` and an `index`. The rule is `'EMPTY'`,
+  `'NOT_START_CHARACTER'`, `'JOINER_OUT_OF_CONTEXT'`, `'MEDIAL_AFTER_MEDIAL'`,
+  `'NOT_IDENTIFIER_CHARACTER'` or `'MEDIAL_AT_END'`. `index` is a string index into the text as
+  the caller wrote it, and nothing of the form's value is held. Where the form changed the text,
+  it is the start of the character written whose form holds the character refused: a run the
+  form composes or reorders as one, `e` and U+0301 in NFC, is answered by its start, and a
+  character the form deletes, a soft hyphen in `NFKC_CASEFOLD`, is passed over to the next. The
+  parser finds it by normalizing O(log n) prefixes of the text, and not each: a text of 8,192 code
+  points, refused at its last, is put in the form 15 times. A refusal for an empty value is at
+  index 0. A lone surrogate is refused before anything but the input ceiling is asked of the text,
+  whatever the form would make of it. A minor version may add a rule; a caller that matches every
+  rule keeps a default case. A caller that wants the value normalizes the text itself, with
+  `normalize(parser.options.profile.normalization, text)`, and asks
+  `identifierViolation(parser.options.profile, value)?.index` of it.
+- **The parser declines the length of the value**, and has judged nothing else of it. `parse`
+  throws an `IdentifierConstraintError` and `refusal` answers a record, each with a `constraint`,
+  `'MIN_LENGTH'` or `'MAX_LENGTH'`, and a `bound`, the `minLength` or `maxLength` the value was held
+  to, in code points. A minor version may add a constraint; a caller that matches every constraint
+  keeps a default case. A constraint that is no length would have no `bound`, and the member would
+  be absent.
+- **The text is more than a parser reads**, a limit that no option moves: store the text another
+  way, or read it with another reader. `parse` throws an `IdentifierLimitError`, a `RangeError`,
+  and `refusal` answers a record, each with a `limit`, a `bound` and an `index`, a string index.
+  The limit is `'INPUT_LENGTH'` where the text is more than 8,192 code points, the `bound`, and the
+  index is that of its 8,193rd code point; or `'MARKS_IN_A_ROW'` where it has more than 30 marks in
+  a row, the `bound`, and the index is that of the run's first mark. Nothing else of the text was
+  judged, but that a text refused for its marks was first searched for a lone surrogate, and has
+  none. A minor version may add a limit; a caller that matches every limit keeps a default case.
+
+Each error is an `IdentifierParserError`, the type `IdentifierSyntaxError |
+IdentifierConstraintError | IdentifierLimitError`, and `isIdentifierParserError(e)` tells one from
+anything else thrown, such as the `RangeError` of options no parser can be made with. `instanceof`
+narrows over the union. A minor version may add a kind of refusal, as it may a rule, a constraint or
+a limit, so a caller that matches every kind keeps a default case.
+
+```ts
+try {
+  parser.parse(text);
+} catch (e) {
+  if (!isIdentifierParserError(e)) throw e;
+  if (e instanceof IdentifierSyntaxError) {
+    e.rule; // 'NOT_START_CHARACTER', and so on
+  } else if (e instanceof IdentifierConstraintError) {
+    e.constraint; // 'MIN_LENGTH' or 'MAX_LENGTH'
+    e.bound; // the length the value was held to
+  } else if (e instanceof IdentifierLimitError) {
+    e.limit; // 'INPUT_LENGTH' or 'MARKS_IN_A_ROW'
+    e.bound; // 8192 code points, or 30 marks in a row
+    e.index; // where the text passes it, or where the run starts
+  }
+}
+```
+
+A refusal holds nothing else of the text. A message states the rule and the index, the option and
+its bound, or the limit's bound and the index, and no error has a cause, so each is safe to log. A
+caller that shows the text quotes it itself:
+
+```ts
+import { quote } from '@ltr8/unicode-units';
+
+const refusal = parser.refusal('a--b');
+if (refusal !== undefined) {
+  if ('rule' in refusal) console.log(refusal.rule, quote('a--b'), refusal.index);
+  else if ('constraint' in refusal) console.log(refusal.constraint, refusal.bound);
+  else console.log(refusal.limit, refusal.index);
+}
+// NOT_IDENTIFIER_CHARACTER "a--b" 1
+```
+
+**A length is in code points**, so that every port of the library refuses the same texts: a
+character beyond U+FFFF counts one, and so does a lone surrogate. Two lengths are judged:
+
+- **The value's**, what the form makes of the text, against `minLength` and `maxLength`. A value
+  may be 256 code points unless `maxLength` says otherwise, from 1 to 2,048, and `minLength` is 0
+  unless it is set. The value may be longer or shorter than the text: `e` and U+0301 are one code
+  point in NFC, U+FDFA is 18 in NFKC, and a soft hyphen is none in `NFKC_CASEFOLD`.
+- **The text's**, as it is given, against the input ceiling of 8,192 code points, which no option
+  sets or moves. It bounds what a form is asked to do, and so the time of a read, whatever the
+  text and whatever the parser's options.
+
+**More than 30 marks in a row** is a limit too, which no option and no form moves: it holds under
+`NONE` and `ASCII_CASEFOLD` as under the rest. The text is counted as it is written, before its
+form. A character whose `General_Category` is `Mn`, `Mc` or `Me` counts one, as the host has it,
+and so do U+FF9E and U+FF9F, which NFKC makes marks. A default ignorable character that is no mark,
+a soft hyphen or a joiner, neither counts nor ends a run, since `NFKC_CASEFOLD` removes it; one
+that is a mark, as U+034F and the variation selectors are, counts. Anything else ends a run. The
+figure is UAX #15's Stream-Safe Text Format's, but this counts otherwise than it does: a mark by its
+category and not its combining class, and the text and not its NFKD, so 16 of U+0344 read, whose
+NFD is 32 marks. So a value need not read again: where its form lengthens a run past 30, the
+value a parser answers is refused when it is read again, as `q`, U+FF9E, U+FF9F, U+034E and 27 of
+U+0344 is, whose value holds 57 marks in a row under every form that decomposes. The run is judged
+after a lone surrogate, which is refused first wherever it stands, and before the form.
+
+The limit bounds the form's sort of marks into their canonical order, which takes the host time that
+grows with the square of a run. One letter and 8,191 marks in the reverse of their order, which a
+form sorts in about 46 ms over two combining classes and 90 ms over 24, is refused at the run's
+first mark in about 0.26 ms, under every form. With no run past 30, the longest a form sorts is 63
+marks in a row, which U+1F82 and 30 of U+0344 reach: that text reads in 0.02 ms or less under every
+form, and repeated to the ceiling it is refused for `maxLength` in 4.2 ms under `NFKC_CASEFOLD` and
+0.4 ms or less under the others. The slowest text found at the ceiling is 8,192 of U+FDFA, 31 ms
+under `NFKC_CASEFOLD` and 0.3 ms or less under the others, and letters of ASCII take 0.05 ms or
+less. A text over the ceiling is refused before its form is asked for, in no time that grows with
+it. Each figure is the best of 200 reads, on Node 24.3.0 on an Apple M3 Max.
 
 ### Is this character space, or invisible?
 
@@ -218,8 +376,9 @@ keys.add('I0g'); // { first: 'l0g', second: 'I0g' }
 ```
 
 A skeleton folds no case, so `PayPal` and `paypal` are not confusable: fold names compared without
-regard to case first, with `NFKC_CASEFOLD`. A skeleton leaves out the characters that render as
-nothing, so a soft hyphen or a joiner inside a name does not tell it from the name without one.
+regard to case first, with `NFKC_CASEFOLD`. From Unicode 15.1 a skeleton leaves out the characters
+that render as nothing, so a soft hyphen or a joiner inside a name does not tell it from the name
+without one. At 15.0 UTS #39 has no such step, and each stays in the skeleton.
 
 ### Should this character be in a name at all?
 
@@ -262,8 +421,11 @@ profile)` and `restrictionLevel(text, profile)` judge the level entire: at every
 | `unicodeLatest()`    | The newest version carried                               |
 
 `unicodeVersionOf('17.0')` reads a version as text. A forced version changes UTS #39's two tables
-and the rules of UTS #39 that changed with the version, and no property the host answers, so it
-answers as that version does only for text whose every character both it and the host assign.
+and the rules of UTS #39 that changed with the version, and no property the host answers. So it
+answers as that version does only for text whose every character both it and the host assign and
+give the same properties. `Script_Extensions` is the one that tells: Unicode 16.0 gave many
+combining marks the scripts they are used with, so Hebrew with U+0301 is of a single script on a
+host of 15.1 and not on one of 16.0, whatever version is forced.
 
 `hostUnicodeVersion()` is the carried version the host's data is, found by asking the host about
 the code points each version newly assigns, and `describeHostUnicode()` how a report names it:
@@ -278,6 +440,8 @@ host's version does not assign the character.
 | Know the host              | `hostUnicodeVersion`, `detectUnicodeVersion`, `describeHostUnicode`, `hostJudgement`, `DetectedUnicodeVersion`                                                                                           |
 | Declare a profile          | `identifierProfile`, `identifierProfileOf`, `profileIncoherence`, `IdentifierProfile`, `IdentifierProfileDeclaration`, `IdentifierBase`                                                                  |
 | Judge a name               | `identifierViolation`, `identifierEnd`, `Violation`, `ViolationRule`                                                                                                                                     |
+| Read a name                | `identifierParser`, `IdentifierParser`, `IdentifierParserOptions`, `IdentifierSyntaxError`, `IdentifierConstraintError`, `IdentifierLimitError`, `IdentifierParserError`, `isIdentifierParserError`      |
+| A parser's refusal         | `IdentifierRefusal`, `IdentifierSyntaxRefusal`, `IdentifierConstraintRefusal`, `IdentifierConstraint`, `IdentifierLimitRefusal`, `IdentifierLimit`                                                       |
 | A profile's character sets | `profileStart`, `profileContinue`, `profileMedial`, `profileAdmits`, `profileAdds`                                                                                                                       |
 | Normalize                  | `normalize`, `isNormalized`, `nfc`, `isNfc`, `nfd`, `nfkc`, `nfkd`, `nfkcCasefold`, `asciiCasefold`, `Normalization`                                                                                     |
 | Look-alikes                | `Unicode.skeleton`, `confusable`, `firstCollision`, `confusableScope`; `ConfusableScope`, `ConfusableCollision`                                                                                          |
@@ -295,11 +459,18 @@ That is the whole of it. The tables, their encoding and the resolution of script
   as two.
 - **A number that is no code point has no property.** Every property is `false` of `-1`, `NaN`,
   `0x110000` and `65.5`, and such a number is of the script `'Unknown'`.
-- **A wrong argument is a `RangeError`**: a version not carried, a form, a base, a level or a
-  script that is none the library names, an incoherent profile, an index outside the text. A value
-  misspelled is refused and never read as another. The library has no error class of its own.
-- **Nothing is refused for you.** A violation is a value returned. Which profile, form and level
-  apply, and what to do with a refusal, are the caller's policy.
+- **A wrong argument is a `RangeError`**: a version not carried, a form, a base, a level or a script
+  that is none the library names, an incoherent profile, a length no parser can have, an index
+  outside the text. A value misspelled is refused and never read as another. To a parser, a length
+  that is no number, or a text that is no string given to `parse` or `refusal`, is a `TypeError`.
+- **A refusal holds nothing of the input**, but a violation's `codePoint`.
+  A message states the rule and the index, an option and its bound, or a limit's bound and the
+  index, and names no character of the text, and no error has a cause, so a refusal is safe to
+  log. What a caller gave, a profile's characters and a wrong argument, may be stated. A caller
+  that shows its text quotes it with `@ltr8/unicode-units`' `quote`.
+- **Nothing is refused for you, but by a parser's `parse`.** It throws one of the library's three
+  error classes. Everywhere else a violation or a refusal is a value returned. Which profile, form
+  and level apply, and what to do with a refusal, are the caller's policy.
 - **A profile and a `Unicode` are immutable**, and a `Unicode`'s members are functions that hold
   it, so each may be passed on its own. An answer that is kept is frozen: the scripts of a code
   point are one array, handed to every caller that asks.
@@ -312,9 +483,14 @@ That is the whole of it. The tables, their encoding and the resolution of script
   each version. So `unicodeOf` forces UTS #39's two tables and its rules, and the Java's forced
   version the scripts a character is used with as well. The identifier properties,
   General_Category, Script and the normalization forms are the platform's in both.
-- Versions 16.0, 17.0 and 18.0 are carried, where the Java also carries 15.0 and 15.1.
+- On a host of Unicode 15.0 ZWNJ and ZWJ are in no identifier property, as Unicode 15.0 has it,
+  where the Java answers that they are `XID_Continue` and `ID_Continue` on every JDK.
 - A profile is declared by a record where the Java has a builder, and what the Java's profile and
   `Unicode` answer as methods are functions taking the profile, or members of a `Unicode`.
+- A parser reads a whole text, where the Java's also reads a range of one, and answers a refusal as
+  a record, where the Java's calls a function of the caller's. Its message for a character that
+  cannot start a name says why and which Unicode version judged, and names no character of the
+  text, where the Java's names the character at fault and says no more.
 - An absent answer is `undefined` where the Java's is `Optional.empty`, and a violation with no
   place has no `index` where the Java's is `-1`.
 - A script is its Unicode Character Database name as a string, JavaScript having no
@@ -329,7 +505,7 @@ That is the whole of it. The tables, their encoding and the resolution of script
 ## Building
 
 ```bash
-./scripts/fetch-references.sh   # the Unicode data files, pinned
+./scripts/fetch-references.sh   # the Unicode data files and the hub's stated cases, pinned
 npm ci
 npm run typecheck
 npm run lint
@@ -343,8 +519,9 @@ npm run smoke
 
 ## Issues and contributions
 
-Every port of the project answers the same questions, and one version number means the same
-answers in each on hosts of one Unicode version, but for the
+Every port of the project answers the same questions. The ports agree on `MAJOR.MINOR`, and the
+patch is each port's own: every port at one `MAJOR.MINOR` has the same surface and gives the same
+answers on hosts of one Unicode version, but for the
 [differences the hub lists](https://github.com/ltr8-io/ltr8-unicode-identifier/blob/main/docs/differences.md).
 
 A problem with this library, or with the project, is reported at the hub's

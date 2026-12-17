@@ -58,8 +58,9 @@ answer alike.
   where every character up to the 36th is in place: at the end of a shorter text, and at index 36
   of a longer one. Every character before an index is ASCII, so the index is the same in every
   port, whatever unit it counts. The message is each port's own.
-- **The form bounds the length.** No option limits the length of a text, and no port reads past
-  its 36th character.
+- **The form bounds the length.** No option limits the length of a text. The first 37 characters
+  fix a refusal's verdict, reason and index, and a port may read the rest to state the text's
+  length in code points.
 - **The value is the platform's.** `java.util.UUID`, Python's `uuid.UUID` and Go's `uuid.UUID`
   each hold any 128 bits, and the ports answer with them, adding what they lack as functions over
   them. Rust's standard library has no UUID type, and its port takes the `uuid` crate's `Uuid`.
@@ -81,13 +82,15 @@ answer alike.
   empty, a version outside 0 to 15, or `versions` beside `variants` that lack `IETF`, admit nothing,
   and make no parser.
 - **No UUID is generated**, of any version, and no other text form is read or written.
-- **The dependencies are none, but in Rust.** The Java, TypeScript, Python and Go ports depend on
-  nothing outside their language. The Rust port depends on the `uuid` crate, for its type, and
-  needs neither the standard library nor `alloc`.
+- **One dependency is outside the ltr8 family, in Rust.** The Java, TypeScript and Go ports depend
+  on ltr8-unicode-units, which counts the code points of a text that a refusal states. The Python
+  depends on nothing outside its standard library. The Rust port depends on the `uuid` crate, for
+  its type, and needs neither the standard library nor `alloc`.
 
 ## Where the implementations differ
 
-The contract is the same; its spelling follows the language.
+The contract is the same; its spelling follows the language. The hub
+[lists every difference](https://github.com/ltr8-io/ltr8-uuid/blob/main/docs/differences.md).
 
 | | Java | TypeScript | Python | Go | Rust |
 | --- | --- | --- | --- | --- | --- |
@@ -109,10 +112,13 @@ None of the differences on purpose changes an answer. Those a user meets:
   signed numbers, and cannot be changed, so a sort that should follow the octets is given
   `Uuids.OCTET_ORDER`. The other ports order by the octets as they stand.
 - **A part of a larger text is read as each language reads one.** The Java takes `from` and `to`,
-  and the Python `pos` and `endpos`, as its `re` does; in both an index counts from the start of
-  the whole text. The Go and the Rust take a slice, whose start an index counts from. The
-  TypeScript has no read of a part.
+  and refuses a range outside the text. The Python takes `pos` and `endpos`, as its `re` does, and
+  holds each to the text. In both an index counts from the start of the whole text. The Go and the
+  Rust take a slice, whose start an index counts from. The TypeScript has no read of a part.
 - **The Python reads no octets.** Its text is a `str`, and bytes are a `TypeError`.
+- **The host's own version answers in every variant in Java and Rust.** `java.util.UUID.version()`
+  and the crate's `get_version_num` give a number outside the `IETF` variant, where the library
+  answers none. Python's `UUID.version` answers as the library does, and Go's `uuid` has none.
 - **Some entry points are not in every port.** A refusal answered as data, with nothing raised, is
   in every port but the Python, which raises and has beside that a read that answers `None`. The
   judgement of a UUID already read by a parser's options, `violation`, is in the Java and the

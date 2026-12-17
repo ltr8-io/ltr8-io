@@ -8,7 +8,8 @@ summary: >-
   index, and never rewritten into something it would accept.
 description: >-
   ltr8-internet reads URI and IRI references, IPv4 and IPv6 addresses, CIDR networks, EUIs, host
-  names (IDNA2008), mailboxes and URI Templates, each to its RFC, in Java, TypeScript and Rust.
+  names (IDNA2008), mailboxes and URI Templates, each to its RFC, in Java, TypeScript, Python, Go
+  and Rust.
 ---
 
 ## What a network identifier is
@@ -98,8 +99,8 @@ map or rewrite the text they are given.
 - A URI Template read by RFC 6570's Level 4 grammar, its level, and its variables' names in the
   order of their first use.
 - A parser that admits templates up to a level, and sets the length of the text.
-- A template expanded with variables of strings, lists of strings and maps in their order, and an
-  expansion read as a reference by a reference parser.
+- A template expanded with variables of strings, lists of strings and maps in their order, and, in
+  the Java and the TypeScript, an expansion read as a reference by a reference parser.
 
 **Hosts and ports**
 
@@ -125,25 +126,32 @@ same answers for the same texts.
   separate refusal, naming the option. The reason and the index are the contract between the
   implementations; the message is each one's own.
 - **A long text is refused before it is read.** A URI or IRI reference and a URI Template are held
-  to 8,192 octets of UTF-8, and a mailbox of any `dot-atom` domain to 1,024, unless the caller
-  raises the limit, to 65,536 and 8,192 at most. A text past its limit is refused for the option
+  to 8,192 code points, and a mailbox of any `dot-atom` domain to 1,024, unless the caller raises
+  the limit, to 65,536 and 8,192 at most. A text past its limit is refused for the option
   `MAX_LENGTH`, whatever else is wrong with it. These limits are the library's and no standard's.
-  Punycode is held to 256 octets, read and written, and no option raises it.
+  Punycode is held to 256 code points, read and written, and no option raises it.
 - **Every other text is bounded by its standard or its form.** A host name has at most 63 octets
   a label and 253 in all, as A-labels, and a mailbox's local part at most 64. A port's leading
   zeros are not bounded.
 - **A value is the host's type where the language has one.** An IP address is Java's
-  `Inet4Address` or `Inet6Address`, and Rust's `Ipv4Addr` or `Ipv6Addr`, from `core::net`. Where
+  `Inet4Address` or `Inet6Address`, Python's `IPv4Address` or `IPv6Address`, Go's `netip.Addr`, and
+  Rust's `Ipv4Addr` or `Ipv6Addr`, from `core::net`. Where
   the language has no type for a value, or its type cannot hold the value exactly, as
   `java.net.URI` cannot hold an IRI reference, the implementation has a type of its own.
 - **A host name beyond ASCII is judged by the host's version of Unicode.** The properties IDNA2008
-  reads come from [ltr8-unicode-identifier](https://ltr8.io/unicode-identifier), on which every
-  implementation depends, and in Java and TypeScript from the runtime too. A property no runtime
-  gives, as Bidi_Class in JavaScript, is read from a table. A name holding a character that the
-  version does not assign is refused. The Java and the TypeScript judge by the runtime's version,
-  and refuse to judge on a runtime older than the oldest version they support. The Rust judges by
-  the version of ltr8-unicode-identifier's tables, whatever its runtime. Every case of the
-  conformance suite answers alike in each version from Unicode 6.0 to 15.1.
+  reads come from [ltr8-unicode-identifier](https://ltr8.io/unicode-identifier), and in Java,
+  TypeScript, Python and Go from the runtime too. A property no runtime gives, as Bidi_Class in
+  JavaScript, is read from a table. A name holding a character that the version does not assign is
+  refused. The Java, the TypeScript and the Python judge by the runtime's version, and the Go by
+  that of the Go that builds it. The Java and the TypeScript refuse to judge on a runtime older than
+  the oldest version they support. The Rust judges by the version of ltr8-unicode-identifier's
+  tables, whatever its runtime. Every case of the conformance suite answers alike in each version
+  from Unicode 6.0 to 15.1.
+- **It depends on two libraries of the family.** Every implementation depends on
+  [ltr8-unicode-units](https://ltr8.io/unicode-units), which counts a text's code points and its
+  UTF-8 for each length, and on ltr8-unicode-identifier, and on nothing outside the family of its
+  own. In Go and Rust, ltr8-unicode-identifier brings a package for normalization:
+  `golang.org/x/text` and `unicode-normalization`.
 - **Nothing is mapped.** IDNA2008 maps nothing, and UTS #46 is not applied: a label must already
   be in its one valid form. An upper-case letter beyond ASCII, a trailing dot, percent-encoding and
   a last label beginning with a digit are refused. An ASCII letter is folded to lower case.
@@ -156,71 +164,85 @@ same answers for the same texts.
 
 The contract is the same; its spelling follows the language.
 
-| | Java | TypeScript | Rust |
-| --- | --- | --- | --- |
-| Read an IPv6 address | `InternetAddress.parseIpv6(text)` | `parseIpv6Address(text)` | `parse_ipv6(text)` |
-| An IP address | `Inet4Address`, `Inet6Address`, the JDK's | `Ipv4Address`, `Ipv6Address`: its canonical text | `Ipv4Addr`, `Ipv6Addr`, `core::net`'s |
-| A network | `CidrInet4Network`, `CidrInet6Network` | `Ipv4Network`, `Ipv6Network`: its text | `Ipv4Network`, `Ipv6Network`: an address and a prefix length |
-| An EUI | `byte[]` | `Uint8Array` | `[u8; 6]`, `[u8; 8]` |
-| Read a host name | `HostName.parse(text)` | `parseHostName(text)` | `HostName::parse(text)` |
-| Its A-labels | `name.ascii()` | `hostNameAscii(name)` | `name.ascii()` |
-| Read a reference | `Iri.parse(text, grammar)` | `parseUri(text)`, `parseIri(text)` | `Iri::parse_uri(text)`, `Iri::parse_iri(text)` |
-| Read a mailbox | `Mailbox.parse(text)` | `parseMailbox(text)` | `Mailbox::parse(text)` |
-| Expand a URI Template | `template.expand(variables)` | `expandUriTemplate(template, variables)` | `template.expand(variables)`, a function of a name |
-| Read a host and port | `HostPort.parse(text)` | `parseHostPort(text)` | `HostPort::parse(text)` |
-| Read, answering nothing where refused | `tryParse…`, an `Optional` | `tryParse…`, `undefined` | no `try_parse`: the `Result`'s own `.ok()` |
-| A parser with options | `HostName.parser().allowIdn(false).build()` | `hostNameParser({ allowIdn: false })` | `HostNameParser::builder().allow_idn(false).build()` |
-| A refusal of a text | `…SyntaxException`, an `IllegalArgumentException`: `reason()`, `index()` | `…SyntaxError`, a `SyntaxError`: `reason`, `index` | `…Error::Syntax { reason, index }`, an `Err` |
-| A refusal by an option | `…ConstraintException`: `constraint()` | `…ConstraintError`, a `RangeError`: `constraint` | `…Error::Constraint { constraint }` |
-| A refusal with no position | `index()` is -1 | no `index` | `index` is `None` |
-| An index counts | UTF-16 units, or octets where octets are read | UTF-16 units | bytes |
-| The Unicode version | the running JDK's | the engine's; `idnaUnicodeVersion()` answers it | ltr8-unicode-identifier's tables; `idna_unicode_version()` answers it |
+| | Java | TypeScript | Python | Go | Rust |
+| --- | --- | --- | --- | --- | --- |
+| Read an IPv6 address | `InternetAddress.parseIpv6(text)` | `parseIpv6Address(text)` | `parse_ipv6(text)` | `ParseIPv6(text)` | `parse_ipv6(text)` |
+| An IP address | `Inet4Address`, `Inet6Address`, the JDK's | `Ipv4Address`, `Ipv6Address`: its canonical text | `IPv4Address`, `IPv6Address`, `ipaddress`'s | `netip.Addr`, of either family | `Ipv4Addr`, `Ipv6Addr`, `core::net`'s |
+| A network | `CidrInet4Network`, `CidrInet6Network` | `Ipv4Network`, `Ipv6Network`: its text | `IPv4Interface`, `IPv6Interface`, `ipaddress`'s; `IPv4Network`, `IPv6Network` from a network parser | `netip.Prefix`, of either family | `Ipv4Network`, `Ipv6Network`: an address and a prefix length |
+| An EUI | `byte[]` | `Uint8Array` | `bytes` | `[6]byte`, `[8]byte` | `[u8; 6]`, `[u8; 8]` |
+| Read a host name | `HostName.parse(text)` | `parseHostName(text)` | `HostName.parse(text)` | `ParseHostName(text)` | `HostName::parse(text)` |
+| Its A-labels | `name.ascii()` | `hostNameAscii(name)` | `name.ascii` | `name.ASCII()` | `name.ascii()` |
+| Read a reference | `Iri.parse(text, grammar)` | `parseUri(text)`, `parseIri(text)` | `parse_uri(text)`, `parse_iri(text)` | `ParseURI(text)`, `ParseIRI(text)` | `Iri::parse_uri(text)`, `Iri::parse_iri(text)` |
+| Read a mailbox | `Mailbox.parse(text)` | `parseMailbox(text)` | `Mailbox.parse(text)` | `ParseMailbox(text)` | `Mailbox::parse(text)` |
+| Expand a URI Template | `template.expand(variables)` | `expandUriTemplate(template, variables)` | `template.expand(variables)`, a mapping or a function of a name | `template.Expand(lookup)`, a function of a name; `template.ExpandMap(variables)` | `template.expand(variables)`, a function of a name |
+| Read a host and port | `HostPort.parse(text)` | `parseHostPort(text)` | `HostPort.parse(text)` | `ParseHostPort(text)` | `HostPort::parse(text)` |
+| Read, answering nothing where refused | `tryParse…`, an `Optional` | `tryParse…`, `undefined` | `try_parse…`, `None` | none: every read answers an `error` | no `try_parse`: the `Result`'s own `.ok()` |
+| A parser with options | `HostName.parser().allowIdn(false).build()` | `hostNameParser({ allowIdn: false })` | `HostNameParser(allow_idn=False)` | `NewHostNameParser(HostNameOptions{AllowIDN: new(false)})` | `HostNameParser::builder().allow_idn(false).build()` |
+| A refusal of a text | `…SyntaxException`, an `IllegalArgumentException`: `reason()`, `index()` | `…SyntaxError`, a `SyntaxError`: `reason`, `index` | `…SyntaxError`, a `ValueError`: `reason`, `index` | `*…SyntaxError`, an `error`: `Reason`, `Index` | `…Error::Syntax { reason, index }`, an `Err` |
+| A refusal by an option | `…ConstraintException`: `constraint()` | `…ConstraintError`, a `RangeError`: `constraint` | `…ConstraintError`, a `ValueError`: `constraint` | `*…ConstraintError`: `Constraint` | `…Error::Constraint { constraint }` |
+| A refusal with no position | `index()` is -1 | no `index` | `index` is `None` | `Index` is -1 | `index` is `None` |
+| An index counts | UTF-16 units, or octets where octets are read | UTF-16 units | code points | bytes | bytes |
+| The Unicode version | the running JDK's | the engine's; `idnaUnicodeVersion()` answers it | the running Python's; `unicodedata.unidata_version` answers it | that of the Go that builds it; `unicode.Version` answers it | ltr8-unicode-identifier's tables; `idna_unicode_version()` answers it |
 
-Some differences are deliberate, and a user may notice them:
+Some differences are deliberate, and a user may notice them. The hub
+[lists every difference](https://github.com/ltr8-io/ltr8-internet/blob/main/docs/differences.md).
 
-- **The Unicode version can change an answer.** The Java and the TypeScript judge by their
-  runtime's version, and the Rust by ltr8-unicode-identifier's, 18.0, whatever its runtime. Two
-  versions may part on a character assigned between them. They also part on four characters a
-  version changed: U+1171E, which Unicode 16.0 made a spacing mark, and U+1B3A, U+1B3C and U+1B42,
-  whose Bidi_Class 18.0 changed. Java 21 carries Unicode 15.0 and Java 25 16.0; Node 24.3 carries
-  16.0, and a later Node 24 17.0. The Rust moves only when ltr8-unicode-identifier does.
+- **The Unicode version can change an answer.** The Java, the TypeScript and the Python judge by
+  their runtime's version, the Go by that of the Go that builds it, and the Rust by
+  ltr8-unicode-identifier's, 18.0, whatever its runtime. Two versions may part on a character
+  assigned between them. They also part on four characters a version changed: U+1171E, which
+  Unicode 16.0 made a spacing mark, and U+1B3A, U+1B3C and U+1B42, whose Bidi_Class 18.0 changed.
+  Java 21 carries Unicode 15.0 and Java 25 16.0; Node 24.3 carries 16.0, and a later Node 24 17.0;
+  Python 3.12 carries 15.0, 3.13 15.1, 3.14 16.0 and 3.15 17.0; Go 1.26 carries 15.0 and Go 1.27
+  17.0. The Rust moves only when ltr8-unicode-identifier does.
 - **A JavaScript engine's `normalize` may be older than its character properties.** The TypeScript
   then refuses a name holding one of the 116 characters, from 16.0 to 18.0, whose normalization
   the older `normalize` would get wrong. By Apple's published sources, Safari on macOS 26.0 to
   26.3 is such an engine.
-- **The Java and the Rust read octets, and the TypeScript does not.** Every read in the TypeScript
-  takes a `string`. The Java also reads a range of a larger text, or of a `byte[]` as UTF-8, in
-  place, and lets a caller supply the functions that build the value and answer a refusal. A read
-  in the Rust takes anything that gives its bytes, a `str` or octets that may be no UTF-8, and an
-  octet that is no UTF-8 is refused where it stands. Its index counts bytes.
-- **A value is the host's type in Java and Rust, and its canonical text in TypeScript.** In
-  TypeScript each value is a string under a type of its own, so two are the same exactly when they
-  are `===`. In Rust an address is `core::net`'s and an EUI an array of octets; a network, a host
-  name, a reference, a mailbox and a template are types of its own. The implementations agree in
-  their answers, not in their types.
+- **The Java, the Go and the Rust read octets, and the TypeScript and the Python do not.** Every
+  read in the TypeScript takes a `string`, and in the Python a `str`. The Java also reads a range of
+  a larger text, or of a `byte[]` as UTF-8, in place, and lets a caller supply the functions that
+  build the value and answer a refusal. A read in the Go takes a `string`, which holds any octets,
+  so one read serves a text and its octets. A read in the Rust takes anything that gives its bytes,
+  a `str` or octets that may be no UTF-8, and an octet that is no UTF-8 is refused where it stands.
+  In the Go and the Rust an index counts bytes.
+- **A value is the host's type in Java, Python, Go and Rust, and its canonical text in
+  TypeScript.** In TypeScript each value is a string under a type of its own, so two are the same
+  exactly when they are `===`. In Python an address is `ipaddress`'s, and a plain read of a network
+  answers an `IPv4Interface` or an `IPv6Interface`, which keeps the host bits, where a network
+  parser answers an `IPv4Network` or an `IPv6Network`. In Go an address is a `netip.Addr` and a
+  network a `netip.Prefix`, each of either family. In Rust an address is `core::net`'s. In every
+  language a host name, a reference, a mailbox and a template are types of the library's own. The
+  implementations agree in their answers, not in their types.
 - **A refusal in Rust is an `Err`, and holds no part of the text.** It is a `Syntax` variant, with
   a reason and a byte index, or a `Constraint` variant, with the option, so the two are told apart
   by the variant. Every reason has a stable `code()`, the name the conformance suite uses.
-- **The Rust cannot ask every case.** A Rust `str` holds no lone surrogate, so the cases that hold
-  one are skipped. Its network types cannot name a network of the other family in a parser's
-  `within` or `excluding`, so those cases are skipped too.
+- **In the Go a zero value may be no value.** The zero `HostName`, `Host`, `HostPort` and `Mailbox`
+  are empty, and `IsZero` says so; the zero `IRI` and `URITemplate` are the empty reference and the
+  empty template.
+- **Not every port can ask every case.** The TypeScript and the Python read no octets, so they skip
+  the cases given as octets. A Rust `str` holds no lone surrogate, and none in the suite can reach a
+  Go `string`, so the cases that hold one are skipped there. The Rust's network types cannot name a
+  network of the other family in a parser's `within` or `excluding`, so those cases are skipped too;
+  the Go's `netip.Prefix` holds either family, and the Go asks them.
+- **Three questions are not asked alike.** No case of the suite asks them. The first character a
+  label may not hold, and the Bidi rule it breaks, answer a rule, an index and a message in the Java
+  and the TypeScript, and an index or a condition's number in the Python, the Go and the Rust.
+  Whether a name holds an internationalized label is asked of the Java, the TypeScript and the Rust
+  alone. A mailbox parser's judgement of a mailbox is the Python's and the Go's alone, and the two
+  answer it differently.
 - **Only the Java converts a reference to its host's URI type**, with `toJavaUri()` and
   `Iri.fromJavaUri`. JavaScript's `URL` resolves and normalises, so no conversion to it keeps a
   reference as written.
 - **The Rust needs no standard library.** The crate is `#![no_std]`, needs `alloc` and uses no
-  `unsafe`. Its one dependency is ltr8-unicode-identifier, and what that brings:
-  `unicode-normalization`, `tinyvec` and `tinyvec_macros`.
+  `unsafe`. Its dependencies are ltr8-unicode-units, which brings nothing, and
+  ltr8-unicode-identifier, and what that brings: `unicode-normalization`, `tinyvec` and
+  `tinyvec_macros`.
 
-The Rust does not yet answer every question the Java and the TypeScript do. It has no function
-for the first character a label may not hold, none for whether RFC 5893's Bidi rule applies to a
-label or what it refuses, and no expansion of a template read as a reference by a reference
-parser. The hub tracks them in
-[issue #40](https://github.com/ltr8-io/ltr8-internet/issues/40). Its code is on `main`, and nothing
-is released.
-
-The Python and Go implementations are being written, and neither has code on `main` yet. The hub's
-[surface document](https://github.com/ltr8-io/ltr8-internet/blob/main/docs/surface.md) proposes
-their names.
+The Python, the Go and the Rust do not expand a URI Template and read the result as a reference in
+one call, as the Java and the TypeScript do: a caller expands to a text and reads it with a parser
+of its own. Whether they need it is worked out when a project uses it, in
+[issue #73](https://github.com/ltr8-io/ltr8-internet/issues/73).
 
 ## Origin
 

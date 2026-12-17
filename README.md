@@ -4,20 +4,20 @@ ltr8.io is the home of the **ltr8** libraries and their documentation: small imp
 published standards, which depend on nothing outside the family except where a language lacks what a
 library needs: in Rust, a crate for a value the language has no type for, and for
 ltr8-unicode-identifier, a normalization package in Go and in Rust. Each is written in Java,
-TypeScript, Python, Go and Rust, or to be.
+TypeScript, Python, Go and Rust.
 
 | Library | Implements | Java | TypeScript | Python | Go | Rust |
 | --- | --- | --- | --- | --- | --- | --- |
-| [ltr8-unicode-units](https://github.com/ltr8-io/ltr8-unicode-units) | Code points, UTF-8 and UTF-16: [Unicode §3.9](https://www.unicode.org/versions/latest/core-spec/chapter-3/), [RFC 3629](https://www.rfc-editor.org/rfc/rfc3629) | 1.0.0 | 1.0.0 | 1.0.0 | 1.0.0 | 1.0.0 |
-| [ltr8-iregex](https://github.com/ltr8-io/ltr8-iregex) | I-Regexp, [RFC 9485](https://www.rfc-editor.org/rfc/rfc9485) | 1.0.0 | 1.0.0 | 1.0.0 | development | development |
-| [ltr8-unicode-identifier](https://github.com/ltr8-io/ltr8-unicode-identifier) | [UAX #31](https://www.unicode.org/reports/tr31/), [UAX #15](https://www.unicode.org/reports/tr15/), [UTS #39](https://www.unicode.org/reports/tr39/) | 1.0.1 | 1.0.1 | development | development | development |
-| [ltr8-uuid](https://github.com/ltr8-io/ltr8-uuid) | UUIDs, [RFC 9562](https://www.rfc-editor.org/rfc/rfc9562) | development | development | development | development | development |
-| [ltr8-bytes](https://github.com/ltr8-io/ltr8-bytes) | Base encodings, [RFC 4648](https://www.rfc-editor.org/rfc/rfc4648) | development | development | development | development | development |
-| [ltr8-datetime](https://github.com/ltr8-io/ltr8-datetime) | Dates and times, [RFC 3339](https://www.rfc-editor.org/rfc/rfc3339); durations, [XML Schema 1.1 Part 2](https://www.w3.org/TR/xmlschema11-2/) | development | development | development | development | development |
-| [ltr8-http](https://github.com/ltr8-io/ltr8-http) | Media types, [RFC 6838](https://www.rfc-editor.org/rfc/rfc6838), [RFC 9110](https://www.rfc-editor.org/rfc/rfc9110), [RFC 6839](https://www.rfc-editor.org/rfc/rfc6839) | development | development | development | development | development |
-| [ltr8-internet](https://github.com/ltr8-io/ltr8-internet) | URIs and IRIs, URI Templates, IP addresses, CIDR, EUIs, IDNA2008 host names, mailboxes | development | development | development | development | development |
-| [ltr8-number](https://github.com/ltr8-io/ltr8-number) | A number's text, [RFC 8259](https://www.rfc-editor.org/rfc/rfc8259) and wider forms | development | development | development | development | development |
-| [ltr8-jsonpointer](https://github.com/ltr8-io/ltr8-jsonpointer) | JSON Pointer, [RFC 6901](https://www.rfc-editor.org/rfc/rfc6901) | development | development | development | development | development |
+| [ltr8-unicode-units](https://github.com/ltr8-io/ltr8-unicode-units) | Code points, UTF-8 and UTF-16: [Unicode §3.9](https://www.unicode.org/versions/latest/core-spec/chapter-3/), [RFC 3629](https://www.rfc-editor.org/rfc/rfc3629) | 1.0.0 | 1.0.0 | 1.0.0 | 1.0.1 | 1.0.1 |
+| [ltr8-unicode-identifier](https://github.com/ltr8-io/ltr8-unicode-identifier) | [UAX #31](https://www.unicode.org/reports/tr31/), [UAX #15](https://www.unicode.org/reports/tr15/), [UTS #39](https://www.unicode.org/reports/tr39/) | 1.1.0 | 1.1.0 | 1.1.0 | 1.1.0 | 1.1.0 |
+| [ltr8-iregex](https://github.com/ltr8-io/ltr8-iregex) | I-Regexp, [RFC 9485](https://www.rfc-editor.org/rfc/rfc9485) | 1.1.0 | 1.1.0 | 1.1.0 | 1.1.0 | 1.1.0 |
+| [ltr8-number](https://github.com/ltr8-io/ltr8-number) | A number's text, [RFC 8259](https://www.rfc-editor.org/rfc/rfc8259) and wider forms | 1.0.0 | 1.0.0 | 1.0.0 | 1.0.0 | 1.0.0 |
+| [ltr8-bytes](https://github.com/ltr8-io/ltr8-bytes) | Base encodings, [RFC 4648](https://www.rfc-editor.org/rfc/rfc4648) | 1.0.0 | 1.0.0 | 1.0.0 | 1.0.0 | 1.0.0 |
+| [ltr8-uuid](https://github.com/ltr8-io/ltr8-uuid) | UUIDs, [RFC 9562](https://www.rfc-editor.org/rfc/rfc9562) | 1.0.0 | 1.0.0 | 1.0.0 | 1.0.0 | 1.0.0 |
+| [ltr8-datetime](https://github.com/ltr8-io/ltr8-datetime) | Dates and times, [RFC 3339](https://www.rfc-editor.org/rfc/rfc3339); durations, [XML Schema 1.1 Part 2](https://www.w3.org/TR/xmlschema11-2/) | 1.0.0 | 1.0.0 | 1.0.0 | 1.0.0 | 1.0.0 |
+| [ltr8-internet](https://github.com/ltr8-io/ltr8-internet) | URIs and IRIs, URI Templates, IP addresses, CIDR, EUIs, IDNA2008 host names, mailboxes | 1.0.1 | 1.0.1 | 1.0.0 | 1.0.0 | 1.0.0 |
+| [ltr8-http](https://github.com/ltr8-io/ltr8-http) | Media types, [RFC 6838](https://www.rfc-editor.org/rfc/rfc6838), [RFC 9110](https://www.rfc-editor.org/rfc/rfc9110), [RFC 6839](https://www.rfc-editor.org/rfc/rfc6839) | 1.0.0 | 1.0.0 | 1.0.0 | 1.0.0 | 1.0.0 |
+| [ltr8-jsonpointer](https://github.com/ltr8-io/ltr8-jsonpointer) | JSON Pointer, [RFC 6901](https://www.rfc-editor.org/rfc/rfc6901) | 1.0.0 | 1.0.0 | 1.0.0 | 1.0.0 | 1.0.0 |
 
 A version is released to its language's package registry; `development` is a port being written,
 with nothing published, whose code may still be on a branch; and `planned` a port not yet begun.

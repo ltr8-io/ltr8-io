@@ -3,7 +3,7 @@ title: "ltr8-unicode-units-go"
 description: "Text counted and judged in Unicode's units, for Go: code points, UTF-8 octets and UTF-16 units. It also quotes text, for a caller's message, with one frozen set of escapes."
 source:
   repository: ltr8-unicode-units-go
-  ref: "v1.0.0"
+  ref: "v1.0.1"
   path: README.md
 ---
 
@@ -28,7 +28,7 @@ import units "ltr8.io/unicode-units"
 ```
 
 ```
-go get ltr8.io/unicode-units@v1.0.0
+go get ltr8.io/unicode-units@v1.0.1
 ```
 
 ## A first look
@@ -225,6 +225,13 @@ Go's allocator rounds a size up to its next class, which for a small size is a g
 quotation of 33 octets takes 48, and one of 9 takes 16. A quotation is at most 365 octets. A refused
 `Check` allocates its error and nothing more. The allocation test asserts each figure of this table.
 
+A call allocates nothing of a caller's text and holds it nowhere: a caller's short `string(b)`, or
+an array of its own, stays on its stack through every call of the library, from another package as
+well (`TestACallersTextStaysWhereItIs`). Each exported function that takes a text is not inlined, so
+that it does not take the caller's text to the heap, in a build with a profile (PGO) as well. It
+costs one call, up to about half a nanosecond, measured on a text of 8 octets and none that shows on
+a text of 1,000.
+
 ## Building
 
 ```bash
@@ -247,8 +254,9 @@ each.
 ## Issues and contributions
 
 This repository is the Go port of the ltr8-unicode-units project, whose hub is
-[ltr8-io/ltr8-unicode-units](https://github.com/ltr8-io/ltr8-unicode-units). The same version number
-means the same behaviour in each port. This port's page is https://ltr8.io/unicode-units/go/.
+[ltr8-io/ltr8-unicode-units](https://github.com/ltr8-io/ltr8-unicode-units). The ports agree on
+`MAJOR.MINOR`, and the patch is each port's own. This port's page is
+https://ltr8.io/unicode-units/go/.
 
 A problem with this library is reported at the hub's
 [issues](https://github.com/ltr8-io/ltr8-unicode-units/issues); this repository takes no issues.
@@ -267,4 +275,4 @@ from what Go's own standard library answers. It knows nothing of TSON and is use
 
 Copyright (c) 2026, [Litterat Pty Ltd](https://litterat.io).
 
-Apache License 2.0; see [LICENSE](https://github.com/ltr8-io/ltr8-unicode-units-go/blob/v1.0.0/LICENSE).
+Apache License 2.0; see [LICENSE](https://github.com/ltr8-io/ltr8-unicode-units-go/blob/v1.0.1/LICENSE).

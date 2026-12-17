@@ -3,7 +3,7 @@ title: "ltr8-number-go"
 description: "number is a Go package that reads a number's text in full, against a grammar the caller sets, and gives the number's form as written and its exact value. The grammar's plainest setting reads exactly the number of RFC 8259, JSON's. Its wider settings read forms other standards define: the hexadecimal floating constant of C99, ISO/IEC 9899:1999 (WG14), which IEEE 754-2019 names for a hexadecimal significand, and the special values .nan and .inf of the core schema of YAML 1.2.2."
 source:
   repository: ltr8-number-go
-  ref: "3ca265b"
+  ref: "v1.0.0"
   path: README.md
 ---
 
@@ -17,10 +17,13 @@ and the special values `.nan` and `.inf` of the core schema of
 [YAML 1.2.2](https://yaml.org/spec/1.2.2/).
 
 It is the Go port of the ltr8-number project, one library in several languages, whose hub is
-[ltr8-io/ltr8-number](https://github.com/ltr8-io/ltr8-number). The documentation of the ltr8
-libraries is published at https://ltr8.io.
+[ltr8-io/ltr8-number](https://github.com/ltr8-io/ltr8-number). This port's page is
+https://ltr8.io/number/go/. The documentation of the ltr8 libraries is published at
+https://ltr8.io.
 
-Nothing is released yet.
+```
+go get ltr8.io/number@v1.0.0
+```
 
 ## Use
 
@@ -33,7 +36,7 @@ import number "ltr8.io/number"
 The zero `Parser` reads JSON's numbers:
 
 ```go
-var parser number.Parser // JSON's number, of at most 128 bytes
+var parser number.Parser // JSON's number, of at most 128 code points
 
 count, err := parser.ParseInt64("42")
 fmt.Println(count, err)
@@ -78,7 +81,7 @@ fmt.Println(cents.ParseFloat64("-1"))
 | `AllowSeparators` | `1_000`, a `_` between two digits |
 | `AllowRadixPrefixes` | `0xFF`, `0o17`, `0b101` |
 | `AllowSpecialValues` | `.nan`, `.inf`, `.infinity` and the last two signed |
-| `MinLength`, `MaxLength` | texts of that many bytes (How long a text may be) |
+| `MinLength`, `MaxLength` | texts of that many code points (How long a text may be) |
 
 | Field of `ParserOptions` | Admits |
 |---|---|
@@ -121,7 +124,7 @@ fmt.Println(finite.ParseFloat64("1e999"))
 fmt.Println(finite.ParseFloat64("1e-400"))
 // Output:
 // +Inf <nil>
-// 0 number: value out of range
+// 0 number: the value is past the greatest float, and RefuseOverflow is set
 // 0 <nil>
 ```
 
@@ -135,8 +138,8 @@ of the languages that the library is written in, or is next to be, has a stable 
 either: Java, TypeScript, Rust, Go and Python.
 
 In place of them, the form of a number holds its text whole, whatever its exponent. Its exact
-decimal does not cover the range: it has at most 1,024 digits written out, where a binary128 goes to
-about 1.19e4932.
+decimal covers a binary128's range, which goes to about 1.19e4932, and not a binary256's: its
+exponent is held to decimal128's (How long a text may be).
 
 ### The form of a number
 
@@ -208,18 +211,25 @@ It is written to JSON as a number, as a `*big.Int` is, and not as a string. It i
 under a `MaxLength` of 1,024, since `encoding/json` has no place for an option. A field that takes
 untrusted text under a lower limit is a `json.Number`, which a `Parser` then reads.
 
-Not every `Decimal` that is written reads back, since none of more than 1,024 digits written out is
-read. A program may make `1e1024`, which is written so and refused. A hexadecimal integer of some
-850 digits or more is read, and written as a decimal of more than 1,024.
+Not every `Decimal` that is written reads back, since none whose leading digit is past decimal128's
+exponents, -6176 to 6144, is read, and no text of more than 1,024 code points. A program may make
+`1e6145`, which is written so and refused. A hexadecimal integer of some 850 digits or more is read,
+and written as a decimal of more than 1,024 code points.
 
 ## What it refuses
 
-A read that refuses gives one of two errors, which `errors.AsType` or `errors.As` finds:
+A read that refuses gives one of three errors, which `errors.AsType` or `errors.As` finds:
 
 | | What it holds |
 |---|---|
-| `*ParseError` | a `Reason`, and an `Index` in bytes |
-| `*ConstraintError` | the `Constraint`, which is the option broken, and for a length its `Limit` |
+| `*SyntaxError` | a `Reason`, and an `Index` in bytes |
+| `*ConstraintError` | the `Constraint`, which is the option broken, and for a length its `Bound`, the figure the text was held to, and -1 for any other constraint |
+| `*LimitError` | the `Limit`, `Bound`, its figure as an `int64`, and an `Index`, -1 where it names none |
+
+The three are each a `ParserError`, an interface that these three types alone implement, so
+`errors.As` with a `ParserError` finds any, and a type switch over one has a `default`: a later
+version may add a kind. A limit is a bound that no option moves: a caller who needs the value stores
+it another way, or reads it with another reader.
 
 | `Reason` | What is wrong |
 |---|---|
@@ -227,15 +237,22 @@ A read that refuses gives one of two errors, which `errors.AsType` or `errors.As
 | `ReasonEnd` | the text ends before its form is complete: `-`, `1.`, `0x` |
 | `ReasonDecimal` | a decimal read to an integer |
 | `ReasonSpecialValue` | `.nan` or an infinity read to a type that has none |
-| `ReasonRange` | a value an `int64` does not hold, or, with `RefuseOverflow`, one that rounds to an infinity |
 
-A grammar refuses with the first two only. A later version may add a reason. An error holds nothing
-of the text, so it is safe to log. No text panics.
+| `Limit` | What is past it | `Bound` |
+|---|---|---|
+| `LimitRange`, `RANGE` | a value an `int64` does not hold | `math.MinInt64` or `math.MaxInt64`, by the sign; its index is the number's first byte |
+| `LimitExponent`, `EXPONENT` | a decimal whose leading digit's power of ten is outside decimal128's | -6176 or 6144, by the side; its index is -1 |
+
+A value that rounds to an infinity, with `RefuseOverflow` set, is refused as
+`ConstraintRefuseOverflow` and no limit: the caller turns the option off. A grammar refuses with the
+first two reasons only. A minor version may add a reason, a constraint, a limit or a kind of
+refusal; a caller that matches every one keeps a default arm. An error holds nothing of the text, so
+it is safe to log. No text panics.
 
 ```go
 _, err := number.Parser{}.ParseInt64("1.5")
 
-if refusal, ok := errors.AsType[*number.ParseError](err); ok {
+if refusal, ok := errors.AsType[*number.SyntaxError](err); ok {
 	fmt.Println(refusal.Reason, refusal.Index)
 }
 // Output:
@@ -246,22 +263,34 @@ if refusal, ok := errors.AsType[*number.ParseError](err); ok {
 
 | What is read | Default | At most | Counted in |
 |---|---|---|---|
-| A number, rational, complex number or hexadecimal float | 128 | 1,024 | bytes of the text |
-| The value of a decimal, read to a `*big.Int` or a `Decimal` | 128 | 1,024 | digits of the value written out with no exponent, its sign and its point aside |
+| A number, rational, complex number or hexadecimal float | 128 | 1,024 | code points of the text |
+| The value of a decimal, read to a `*big.Int` | 128 | 1,024 | digits of the value written out with no exponent, its sign and its point aside |
 
-An exponent makes a long value of a short text. `1e-127` has 128 digits written out and is read, and
-`1e-128` is refused, as `1e128` is. So what is read is quick to compute with. An `int64`, a
-`float64`, a `float32` and an integer in base 16, 8 or 2 are held to the length of the text alone.
+An exponent makes a long integer of a short text. `1e127` has 128 digits written out and is read,
+and `1e128` is refused. An `int64`, a `float64`, a `float32` and an integer in base 16, 8 or 2 are
+held to the length of the text alone.
 
-Both limits are this library's and no standard's. Every integer of 256 bits fits the default, in
-decimal or hexadecimal, with the usual separators. A grammar takes a longer text, up to 1,024:
+A `Decimal` is held to a size instead, IEEE 754 decimal128's exponents. The power of ten of a
+value's leading digit lies from -6176 to 6144, subnormals included, and a value past either end is
+refused with a `*LimitError` of `LimitExponent`, whatever the length. So `1e200`, `1e1024` and
+`1e-6176` are read at the default length, and `1e6145` and `1e-6177` are not. `LimitExponent` is a
+rule of the format and no option, so `MaxLength` does not move it. It is judged from the text's
+digits and exponent, before the value is made, after the length and the form and before the bounds
+and the step, so an exponent of any size costs nothing: `1e1000000000` is refused as `1e6145` is. A
+zero is read whatever its exponent, which is held to -6176 to 0: `0e9` is read as 0, `0.00` keeps
+its two places, and `0e-9999` has an exponent of -6176. The range bounds what a program can do with
+a value: the sum of `9e6144` and `9e-6176` has 12,321 digits.
+
+These limits are this library's and no standard's, but for the exponent's, which is decimal128's.
+Every integer of 256 bits fits the default, in decimal or hexadecimal, with the usual separators. A
+grammar takes a longer text, up to 1,024:
 
 ```go
 digits := strings.Repeat("9", 617) // as many as an integer of 2,048 bits
 
 _, err := number.Parser{}.ParseBigInt(digits)
 if refusal, ok := errors.AsType[*number.ConstraintError](err); ok {
-	fmt.Println(refusal.Constraint, refusal.Limit)
+	fmt.Println(refusal.Constraint, refusal.Bound)
 }
 
 grammar, err := number.NewGrammar(number.GrammarOptions{MaxLength: 1000})
@@ -280,18 +309,23 @@ fmt.Println(modulus.BitLen(), err)
 ```
 
 A `MaxLength` of 0 is one that is not set, and means 128. The library does not read a text past
-1,024 bytes, which takes a parser of one's own. The limit bounds the work that a text and its value
-cost. A `Max` bounds the value.
+1,024 code points, which takes a parser of one's own. The limit bounds the work that a text and its
+value cost. A `Max` bounds the value.
 
-A text past the limit is refused before any of it is read, so it may be a number or not. `Scan`
-holds no length, since it makes nothing and takes time in line with the text. `MinLength` refuses a
-shorter text in the same way, and one above 128 needs a `MaxLength` beside it.
+A text past the limit is refused before any of it is read as a number, so it may be one or not. A
+text of at most the limit in bytes is not counted, since a code point is a byte or more; one of
+more than four times the limit in bytes is refused unread; one between is counted, in code points,
+as far as the limit and no further, by ltr8-unicode-units. A byte that is no UTF-8 counts
+one code point for each maximal subpart of such bytes, so `E2 82` is one and `ED A0 80` is three.
+`Scan` holds no length, since it makes nothing and takes time in line with the text. `MinLength`
+refuses a shorter text in the same way, and one above 128 needs a `MaxLength` beside it.
 
 A bound or a `MultipleOf` has at most 1,024 digits, and a power of ten of -8,192 to 8,192.
 
 ## Requirements
 
-Go 1.26 or later, and nothing else: the package uses the standard library alone.
+Go 1.26 or later, and one module beside the standard library: `ltr8.io/unicode-units` v1.0.1, which
+counts a text's code points against a limit.
 
 ## Building
 
@@ -307,8 +341,8 @@ GOARCH=386 go test ./...         # where an int has 32 bits; it runs on x86 alon
 
 ## Issues and contributions
 
-Every port of the project answers the same questions, and the same version number means the same
-answers in each, but for the
+Every port of the project answers the same questions, and the ports agree on `MAJOR.MINOR`, and the
+patch is each port's own: every port at one `MAJOR.MINOR` gives the same answers, but for the
 [differences the hub lists](https://github.com/ltr8-io/ltr8-number/blob/main/docs/differences.md).
 
 A problem with this library, or with the project, is reported at the hub's
@@ -327,4 +361,4 @@ include numbers. It knows nothing of TSON and is useful without it.
 
 Copyright (c) 2026, [Litterat Pty Ltd](https://litterat.io).
 
-Apache License 2.0; see [LICENSE](https://github.com/ltr8-io/ltr8-number-go/blob/main/LICENSE).
+Apache License 2.0; see [LICENSE](https://github.com/ltr8-io/ltr8-number-go/blob/v1.0.0/LICENSE).

@@ -44,7 +44,7 @@ tree.
 
 ## What every implementation does
 
-Each implementation keeps the same contract, which the hub's conformance suite of 3,889 cases
+Each implementation keeps the same contract, which the hub's conformance suite of 3,903 cases
 states: it refuses the texts the others refuse, reads the same tokens from the texts they read, and
 writes the same text and fragment.
 
@@ -69,13 +69,14 @@ writes the same text and fragment.
   `ENCODING`, `START` and `ESCAPE`, and the index of the fault. A text is judged in layers, the
   fragment's grammar, then the encoding, then the pointer, and the refusal is the first in text
   order of the lowest layer that refuses. The reason and the index name the same place in every
-  port, each counting in its own unit.
-- **A text is bounded before it is read.** A pointer's text is held to 1,024 octets of UTF-8 by
-  default, and a caller raises that to 8,192 at most; a fragment to 8,192, and at most 65,536. A
-  least length may be set too. The length is of the text as it is written: `~0` counts two, and in
-  a fragment `%C3%A9` counts six. A text past a limit is refused for that, whatever else is wrong
-  with it, by a refusal that names the option and no index. The limits are the library's: RFC 6901
-  bounds no pointer, and RFC 3986 no fragment. A longer text takes a parser of one's own.
+  port, each counting in its own unit. A refusal holds no character of the text, so it is safe to
+  log; a caller who shows the text quotes it itself.
+- **A text is bounded before it is read.** A pointer's text is held to 1,024 code points by default,
+  and a caller raises that to 8,192 at most; a fragment to 8,192, and at most 65,536. A least length
+  may be set too. The length is of the text as it is written: `~0` counts two, and in a fragment
+  `%C3%A9` counts six. A text past a limit is refused for that, whatever else is wrong with it, by a
+  refusal that names the option and no index. The limits are the library's: RFC 6901 bounds no
+  pointer, and RFC 3986 no fragment. A longer text takes a parser of one's own.
 - **Making and writing are not limited.** A pointer made from its tokens may be written as a text
   longer than a read takes, and the questions of a token take no limit.
 - **An array index is section 4's**: `0`, or ASCII digits not led by `0`, of any length. Its value
@@ -89,8 +90,10 @@ writes the same text and fragment.
 - **It does not evaluate.** Beside section 4's evaluation and section 7's error handling, it leaves
   out section 5's JSON string form, which is the JSON string's own escaping, Relative JSON Pointer
   and JSON Patch.
-- **It has no dependencies.** The Python and the Go use their standard libraries alone, and the
-  Rust needs `alloc` and not the standard library.
+- **It has one dependency, of the family.** Every port depends on
+  [ltr8-unicode-units](https://ltr8.io/unicode-units), which counts a text's code points and judges
+  its UTF-8, and on nothing else. The Python and the Go otherwise use their standard libraries
+  alone, and the Rust needs `alloc` and not the standard library.
 
 ## Where the implementations differ
 
@@ -110,8 +113,8 @@ The contract is the same; its spelling follows the language.
 | A length the options refuse | `JsonPointerConstraintException` | `JsonPointerConstraintError`, a `RangeError` | `JsonPointerConstraintError`, a `ValueError` | `*ConstraintError` | `JsonPointerError::Constraint` |
 | An index counts | UTF-16 units of a string, octets of a `byte[]` | UTF-16 units of a string, octets of a `Uint8Array` | code points | bytes | bytes |
 
-Beside the spelling, a user meets these differences, which the hub lists and none of which changes
-an answer:
+Beside the spelling, a user meets these differences, none of which changes an answer. The hub
+[lists every difference](https://github.com/ltr8-io/ltr8-jsonpointer/blob/main/docs/differences.md).
 
 - **What a text is.** The Java and the TypeScript read a string or its UTF-8 octets, and the Python
   a `str` alone. The Go and the Rust have one read of a text and of octets. An index is the same in
@@ -123,16 +126,15 @@ an answer:
   lone surrogate with their hosts' plain error for a wrong argument, which has no reason and no
   index. The Go refuses one that is no UTF-8 with a `*TokenError`. The Rust's token is a `str`,
   which is always UTF-8, so making a pointer there refuses nothing.
-- **What a refusal's message holds.** The Java's and the TypeScript's quote the text, shortened and
-  with its controls escaped. The Python's, the Go's and the Rust's say what is wrong and quote
-  nothing.
 - **In the Go a value of the pointer's type may be no pointer**, since a conversion to
   `jsontext.Pointer` judges nothing. `Child` and `Fragment` judge their pointer first. A read there
   may answer the caller's own text, so a pointer read from a part of a larger text keeps the larger
   text in memory. The zero `Parser` panics where it reads.
 - **Entry points in some ports alone.** The Go and the Rust have no read that answers nothing where
-  it refuses: they answer an `error` and a `Result`. The Java alone reads a text folded over its
-  tokens with no pointer made, and writes the text and the fragment into a caller's array.
+  it refuses: they answer an `error` and a `Result`. The Python has no answer of why and where a
+  text is refused without raising: a caller catches the `JsonPointerParserError` that `parse`
+  raises. The Java alone reads a text folded over its tokens with no pointer made, and writes the
+  text and the fragment into a caller's array.
 
 ## Origin
 

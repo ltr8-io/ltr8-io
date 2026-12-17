@@ -3,7 +3,7 @@ title: "ltr8-unicode-identifier-go"
 description: "identifier is a Go package that answers what an identifier is, and whether two look alike. It has the identifier properties of UAX #31, the normalization forms of UAX #15, and the profiles, skeletons, restriction levels and collisions of UTS #39. It reads an identifier with a parser, and tells a caller why and where a text is refused."
 source:
   repository: ltr8-unicode-identifier-go
-  ref: "1be76a3"
+  ref: "v1.1.0"
   path: README.md
 ---
 
@@ -15,10 +15,15 @@ identifier with a parser, and tells a caller why and where a text is refused.
 
 It is the Go port of the ltr8-unicode-identifier project, one library in several languages, whose
 hub is [ltr8-io/ltr8-unicode-identifier](https://github.com/ltr8-io/ltr8-unicode-identifier). The
-documentation of the ltr8 libraries is published at https://ltr8.io. Nothing is released.
+documentation of the ltr8 libraries is published at https://ltr8.io, and this port's page is
+https://ltr8.io/unicode-identifier/go/.
 
 ```go
 import identifier "ltr8.io/unicode-identifier"
+```
+
+```
+go get ltr8.io/unicode-identifier@v1.1.0
 ```
 
 ## Use
@@ -26,7 +31,7 @@ import identifier "ltr8.io/unicode-identifier"
 ```go
 parser, err := identifier.NewParser(identifier.Profile{}, identifier.ParserOptions{})
 name, err := parser.Parse("cafe\u0301") // "caf\u00e9", in NFC
-_, err = parser.Parse("user-name")      // *ParseError: NOT_IDENTIFIER_CHARACTER at byte 4
+_, err = parser.Parse("user-name")      // *SyntaxError: NOT_IDENTIFIER_CHARACTER at byte 4
 
 u := identifier.Latest()
 u.Skeleton("paypal") == u.Skeleton("p\u0430ypal") // true: a Cyrillic a
@@ -37,12 +42,22 @@ A `Profile` says what an identifier is: a Start set, a Continue set and medial c
 between them, each made of a base (`XID`, `ID`, `ASCII` or `NoBase`), what the profile adds and
 what it excludes, and the form that an identifier is in. The zero `Profile` is the plain one: XID,
 no addition and NFC. `NewProfile` refuses a profile that admits nothing or is ambiguous with a
-`*ProfileError` that lists every fault. A `Parser` holds a profile to a length.
+`*ProfileError` that lists every fault. A `Parser` holds the value to a length, and a text to an
+input ceiling and to a run of marks.
 
 ### What a refusal says
 
-`Parse` refuses with a `*ParseError`, which holds a `Rule` and a byte `Index`, or a
-`*ConstraintError` for the length. The rules, in the order they are judged:
+`Parse` refuses with a `*SyntaxError`, which holds a `Rule` and a byte `Index`; a
+`*ConstraintError` for the value's length, which holds the figure it held the value to as `Bound`;
+or a `*LimitError` for a text over a limit, which holds `Limit`, `Bound` and a byte `Index`: for the
+input ceiling, `LimitInputLength` (the text `INPUT_LENGTH`), 8192 and the 8,193rd code point; for a
+run of marks, `LimitMarksInARow` (`MARKS_IN_A_ROW`), 30 and the run's first mark. All three are a
+`ParserError`, an interface that these types alone implement: `errors.As` finds any by it, and a
+type switch over one has a `default`, since a later version may add a kind. A limit is no
+constraint: a caller moves a constraint by an option, and no option moves a limit, so that the
+caller stores the text another way or reads it with another reader. The order in which a text is
+judged is the ceiling, then a byte that is no UTF-8, then the run of marks, then the form, then the
+value's length, then the rules, which are, in the order they are judged:
 
 | Rule | A character that |
 |---|---|
@@ -53,16 +68,26 @@ no addition and NFC. `NewProfile` refuses a profile that admits nothing or is am
 | `NOT_IDENTIFIER_CHARACTER` | no set of the profile holds |
 | `MEDIAL_AT_END` | is a medial character that ends the text |
 
+A minor version may add a rule; a caller that matches every rule keeps a default arm.
+
 A byte that is no UTF-8 is refused as a lone surrogate is in the other ports, as
 `NOT_IDENTIFIER_CHARACTER` (or `NOT_START_CHARACTER` at the start), at the first of such bytes and
-before the form is applied. A `*ParseError` holds the rule, the index and `InForm`, and no text.
-Where the form changed the text, `InForm` is true and the index points into
-`profile.Normalization().Apply(text)`, which a caller makes for itself where it wants the character.
-**A position that is none is -1.** A `*ParseError` has no field, message or encoding (`%v`, `%+v`,
+before the form is applied. A `*SyntaxError` holds the rule and the index, and no text. The index is
+in bytes of the text the caller passed, and is the start of one of its characters. Where the form
+changed the text, it is the start of the character written whose form holds the character refused:
+a run that the form composes or reorders as one is answered by its start, and a character that the
+form deletes is passed over to the next. A caller that wants the value makes it, with
+`profile.Normalization().Apply(text)` and `profile.Violation` of the result.
+**A position that is none is -1.** A `*SyntaxError` has no field, message or encoding (`%v`, `%+v`,
 `%#v` or `json.Marshal`) that holds a character of the text, so a log of a refusal never writes what
 a user typed. A `Violation`, which `Profile.Violation` and `RestrictedCharacter` answer, holds the
-code point it found as a field and prints none. Whether a refusal may hold the text is the owner's
-to decide, and the family rule holds until he does.
+code point it found as a field and prints none. A refusal holds nothing of the text, the value
+included.
+
+The index of a text that the form changed is found by putting prefixes of the text in the form, and
+not each prefix: a text of n code points is put in the form O(log n) times. A text of 8,192 code
+points refused at its last character under NFKC_CASEFOLD, with a `MaxLength` of 2,048, puts 14
+prefixes in the form (`TestALongTextIsRefusedWithLogarithmicallyManyPrefixesInTheForm`).
 
 ### The forms
 
@@ -111,7 +136,7 @@ What turns on Unicode follows the Go that builds the program, and no version is 
 |---|---|
 | `ID_Start`, `ID_Continue`, `Default_Ignorable_Code_Point`, `White_Space`, `Pattern_White_Space`, `General_Category` | the Go's `unicode` tables |
 | `XID_Start`, `XID_Continue` | the Go's `ID`, less the characters UAX #31 takes out of it, a generated table |
-| the forms NFC, NFD, NFKC, NFKD | `golang.org/x/text/unicode/norm`, the one dependency; the library's own for a run that `norm` cuts |
+| the forms NFC, NFD, NFKC, NFKD | `golang.org/x/text/unicode/norm`, one of the two dependencies; the library's own for a run that `norm` cuts |
 | `Script` | a table of 18.0, narrowed by the characters the Go assigns, so that one it does not assign is Unknown |
 | `Script_Extensions`, `Identifier_Status`, the confusables | generated tables, of each version from 15.0 to 18.0, kept narrow by the characters the Go assigns |
 | `Joining_Type`, `Bidi_Class`, `Virama`, `NFKC_Casefold` | generated tables |
@@ -124,14 +149,41 @@ and run on 1.27.
 
 ## Lengths
 
-A parser holds a text to a length in bytes, judged before any byte is read. A caller can raise it:
+A parser holds the value to a length in code points. The value is what the profile's form makes of
+the text, and a caller can raise the greatest length:
 
-| Limit | Default | Upper bound |
+| Option | Default | Upper bound |
 |---|---:|---:|
 | `ParserOptions.MaxLength` (0 is the default) | 256 | 2,048 |
 | `ParserOptions.MinLength` | 0 | `MaxLength` |
 
 A length outside the bounds is an `*OptionError`. The other questions take a text of any size.
+
+A character counts one however many bytes it has. `MinLength` and `MaxLength` count the value after
+its form, and not the text: `e` and U+0301 are two code points, which NFC makes one, so a
+`MaxLength` of 1 admits them and a `MinLength` of 2 does not. A text of 128 soft hyphens has no
+value under `NFKC_CASEFOLD`, and a `MinLength` of 1 refuses it. A refusal for a length is a
+`*ConstraintError`, which holds the option and its figure, and says `code points`.
+
+A text has two limits, which no option sets or moves. The first is 8,192 code points, counted as the
+text is given and before its form is applied. A text over it is a `*LimitError` and is refused
+before anything else is asked of it: 8,191 soft hyphens and a letter are read under `NFKC_CASEFOLD`,
+and 8,192 and a letter are not. It is no multiple of `MaxLength`, so every parser refuses the same
+text. The ceiling guards the cost of the form, which grows with the text. Each maximal subpart of
+bytes that are no UTF-8 counts one code point (`E2 82`, `F0 9F 98`; section 3.9 of the Unicode
+Standard), and the `Index` is in bytes. A text of no more bytes than the ceiling is not counted, one
+of more than four times it is refused unread, and one between is counted no further than the ceiling
+needs. Bytes that are no UTF-8 have no value, so they are refused for their place before the form,
+whatever the lengths are.
+
+The second is 30 marks in a row, counted in the text as it is given, and so under every form, `NONE`
+and `ASCII_CASEFOLD` among them. A text with a 31st is refused at its first mark, after the ceiling
+and a byte that is no UTF-8, and before the form. A mark is a code point whose `General_Category` is
+`Mn`, `Mc` or `Me` in the Unicode of the Go that runs, and U+FF9E and U+FF9F, which NFKC makes
+marks. A default ignorable that is no mark, such as U+00AD or U+200D, neither counts nor ends a run,
+as NFKC_CASEFOLD takes it out; anything else ends one. The limit bounds what the form's reordering
+costs: no run is put in order that is over 63 non-starters, so U+1F82 and 30 of U+0344 are read, and
+16 of U+0344 alone, whose NFD holds 32 marks in a row.
 
 ## Cost
 
@@ -140,14 +192,14 @@ answer of what it times before the clock.
 
 | Call | Text | Time | Allocated |
 |---|---|---:|---|
-| `Parse` | 16 bytes of ASCII | 148 ns | none |
-| `Parse` | 256 bytes of ASCII, the default limit | 1.9 us | none |
-| `Parse` | 2,048 bytes of accented letters, the upper bound | 34 us | none |
-| `Parse` | 2,040 bytes to be composed | 69 us | 4 KB, 3 times |
-| `Parse`, NFKC | 85 times U+FDFA, 255 bytes, refused for a character | 30 us | 12 KB |
-| `Parse`, NFKC | 682 times U+FDFA, 2,046 bytes, refused for a character | 236 us | 135 KB, 13 times |
-| `Parse`, NFKC_CASEFOLD | "a" and 511 times U+16127, 2,045 bytes | 262 us | 153 KB, 23 times |
-| `Parse`, NFKC_CASEFOLD | "a" and 1,023 times U+0344, 2,047 bytes, the dearest in time | 334 us | 112 KB |
+| `Parse` | 16 code points of ASCII | 175 ns | none |
+| `Parse` | 256 code points of ASCII, the default limit | 2.0 us | none |
+| `Parse` | 2,048 accented letters (4,096 bytes), the upper bound | 84 us | none |
+| `Parse` | 2,048 code points (3,072 bytes) to be composed | 127 us | 5.7 KB, 3 times |
+| `Parse`, NFKC | 256 times U+FDFA (768 bytes), whose value is too long | 91 us | 42 KB, 11 times |
+| `Parse`, NFKC | 2,048 times U+FDFA (6,144 bytes), whose value is too long | 735 us | 394 KB, 13 times |
+| `Parse`, NFKC_CASEFOLD | "a" and 1,023 times U+1FAF (3,070 bytes), read | 0.50 ms | 70 KB, 12 times |
+| `Parse`, NFKC_CASEFOLD | "a" and 8,191 times U+1FAF (24,574 bytes), at the ceiling, whose value is too long | 3.2 ms | 493 KB, 12 times |
 | `IsXIDContinue` | one code point | 25 ns | none |
 | `ScriptExtensions` | one code point | 47 ns | none |
 
@@ -178,10 +230,56 @@ multiple of the text's bytes, which is the same on every run
 | `FirstCollision` | names of 3 bytes, 4.2 million allocations for 1 MB | 117 | not measured | the same | 69 | not measured |
 
 The most that any of them allocates is 83.5 times the bytes of its text, by `Skeleton` of a run
-of U+16127. `Parse` is bounded by its length, 2,048 bytes. The dearest text for it in time is
-"a" and 1,023 of U+0344 under NFKC_CASEFOLD, which takes about 330 us on Go 1.27 and U+0390 about
-380 us on 1.26, and "a" and a run of U+0F81, 310 and 350 us. The U+0344 call allocates about
-112 KB. The most that `Parse` allocates is 75 times its bytes, about 150 KB, for a run of U+16127.
+of U+16127. Those questions have no limit on a run of marks. `Parse` has two, and is bounded by
+them: its input ceiling of 8,192 code points, which are up to 32,768 bytes, and 30 marks in a row.
+The form is put on the whole of a text that passes both, whatever the greatest length is, and the
+value's length is judged after.
+
+The ceiling guards the cost of the form, and the run of marks guards what the form costs most, the
+reordering of marks. A text of marks in runs of more than 30 would be the dearest of the ceiling,
+and is refused at its first mark. These are the dearest that a parser reads, each of 8,192 code
+points, read by a parser of the greatest length 2,048, so that the value is refused for its length
+after the form has been put on all of it. The first is U+1F82 and 30 of U+0344, and again and again,
+to 8,192 code points: each group is a starter and 30 marks, and makes 63 non-starters in a row to
+put in order, the longest a parser sorts. The others are U+FDFA, 18 characters out of each under
+NFKC, and "a" and 8,191 of U+1FAF, which NFKC_CASEFOLD makes two code points of each and composes.
+The best of 8 runs of `BenchmarkParseAtTheCeiling`, on the same machine, and the first text again on
+Go 1.26:
+
+| Form | U+1F82 and 30 of U+0344 | U+FDFA | "a" and U+1FAF | 8,192 letters of ASCII | Go 1.26, U+1F82 and U+0344 |
+|---|---:|---:|---:|---:|---:|
+| `NFC` | 1.4 ms | 0.24 ms | 0.25 ms | 6.5 us | 1.6 ms |
+| `NFD` | 1.1 ms | 0.23 ms | 1.1 ms | 6.9 us | 1.5 ms |
+| `NFKC` | 1.2 ms | 3.0 ms | 0.25 ms | 6.5 us | 1.6 ms |
+| `NFKD` | 1.2 ms | 2.9 ms | 1.1 ms | 6.5 us | 1.5 ms |
+| `NFKC_CASEFOLD` | 2.4 ms | 1.9 ms | 3.1 ms | 6.3 us | 2.9 ms |
+| `ASCII_CASEFOLD` | 0.15 ms | 0.17 ms | 0.17 ms | 9.8 us | 0.15 ms |
+| `NONE` | 0.14 ms | 0.15 ms | 0.16 ms | 2.9 us | 0.14 ms |
+
+The dearest text found of `Parse` in time on Go 1.27 is a refusal for a character of a text that the
+form changed: the jamo U+1112 U+1175 U+11A8 2,047 times and "!", with a `MaxLength` of 2,048, under
+NFKC_CASEFOLD, about 7.1 ms. The form
+composes each three into U+D789, and the index is found by putting 13 prefixes of the text in it,
+each up to the whole (`BenchmarkParseOfALongTextRefusedAtItsLastCharacter`; 4.1 ms under NFC and
+NFKC, and 2.9 ms for "a", 6,191 U+00AD and "!" under NFKC_CASEFOLD). A text that is refused for its
+length, or that is no longer than the ceiling and is read, costs what the table says: the dearest
+of those is "a" and 8,191 of U+1FAF under NFKC_CASEFOLD, about 3.1 ms (U+1FAF is one of a tied
+family of Greek letters with iota subscript), and U+FDFA 8,192 times under NFKC, about 3.0 ms. On
+Go 1.26 they take about 3.7 ms and 3.3 ms. The most that `Parse`
+allocates is 1.52 MB, by U+FDFA under NFKC, 62 times its bytes in 13 allocations, and the most for
+its bytes is U+1F82 and 30 of U+0344 under NFKC_CASEFOLD, 1.33 MB for 16,649 bytes, 80 times, in 288
+allocations. `TestNoQuestionCostsMoreThanItsText` holds both to 100 times.
+
+The scan that finds a run costs about 1.5 us over 8,192 letters of ASCII, which the table's
+fourth column holds, and up to a fifth more over 2,048 characters of Han.
+
+A text of 8,192 code points whose marks run past 30 is refused at the run, whatever the form. A
+letter and 8,191 marks in descending runs of 24 classes (U+0315 of class 232, U+0301 of 230, U+0316
+of 220 and so on down) is refused in 37 us, one in descending runs of two in 28 us, and one that
+alternates two in 28 us, under every form, by `BenchmarkParseOfARunOfMarksRefused`. Most of that is
+counting the 8,192 code points for the ceiling. A letter and 8,191 of U+0F81, or on Go 1.27 of
+U+16127, is of that kind, and is refused in 44 us (U+0F81) and 67 us (U+16127): each is a mark,
+and each would be the dearest text without the limit.
 
 The dearest run in memory is one that `norm` cuts. Those are the characters of class 0 that compose
 backward, 101 on 17.0 and 80 on 15.0, and U+0F81. `TestNoRunThatNormCutsCostsMoreThanItsText` tries
@@ -211,8 +309,8 @@ functions and methods once:
 ## Choices that the documents left to this port
 
 - `ParserOptions.MaxLength` of 0 is the default length, so that the zero options are a parser.
-- A `*ParseError` holds a rule, an index and `InForm`, and no text, until the owner decides whether
-  a refusal may hold the value.
+- A `*SyntaxError` holds a rule and an index into the text passed, and nothing of the text, the
+  value included.
 - `Of`, `Latest` and `Runtime` give a pointer to a copy each time, so that no `Unicode` is shared.
 - `LookAlike` omits the name itself, and answers the name kept of the skeleton.
 - `Script_Extensions` of a character the Go does not assign is the file's set where the version's
@@ -225,7 +323,10 @@ functions and methods once:
 
 ## Requirements
 
-Go 1.26.0 or later. One dependency: `golang.org/x/text`, for normalization.
+Go 1.26.0 or later. Two dependencies: `ltr8.io/unicode-units` v1.0.1, of the ltr8 family, which
+counts the input ceiling and the value's lengths in code points and finds where a text is no
+UTF-8; and
+`golang.org/x/text`, for normalization.
 
 ## Building
 
@@ -240,8 +341,8 @@ again and compares. `CLAUDE.md` lists the steps of a change.
 
 ## Issues and contributions
 
-Every port of the project answers the same questions, and the same version number means the same
-answers in each, but for the
+Every port of the project answers the same questions, and the ports agree on `MAJOR.MINOR`, and the
+patch is each port's own: every port at one `MAJOR.MINOR` gives the same answers, but for the
 [differences the hub lists](https://github.com/ltr8-io/ltr8-unicode-identifier/blob/main/docs/differences.md).
 
 A problem with this library, or with the project, is reported at the hub's
@@ -256,6 +357,6 @@ gives the policy in full.
 
 Copyright (c) 2026, [Litterat Pty Ltd](https://litterat.io).
 
-Apache License 2.0; see [LICENSE](https://github.com/ltr8-io/ltr8-unicode-identifier-go/blob/main/LICENSE). The Unicode data files the tables are made from are
-under the Unicode License V3; see [LICENSE-unicode.txt](https://github.com/ltr8-io/ltr8-unicode-identifier-go/blob/main/LICENSE-unicode.txt) and
-[NOTICE](https://github.com/ltr8-io/ltr8-unicode-identifier-go/blob/main/NOTICE).
+Apache License 2.0; see [LICENSE](https://github.com/ltr8-io/ltr8-unicode-identifier-go/blob/v1.1.0/LICENSE). The Unicode data files the tables are made from are
+under the Unicode License V3; see [LICENSE-unicode.txt](https://github.com/ltr8-io/ltr8-unicode-identifier-go/blob/v1.1.0/LICENSE-unicode.txt) and
+[NOTICE](https://github.com/ltr8-io/ltr8-unicode-identifier-go/blob/v1.1.0/NOTICE).

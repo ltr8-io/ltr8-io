@@ -3,7 +3,7 @@ title: "@ltr8/jsonpointer"
 description: "@ltr8/jsonpointer is a TypeScript library for the JSON Pointer of RFC 6901, in which a place within a JSON document is written as text."
 source:
   repository: ltr8-jsonpointer-typescript
-  ref: "b1afab6"
+  ref: "v1.0.0"
   path: README.md
 ---
 
@@ -15,7 +15,11 @@ It is the TypeScript port of the ltr8-jsonpointer project, one library in severa
 hub is [ltr8-io/ltr8-jsonpointer](https://github.com/ltr8-io/ltr8-jsonpointer). The documentation of
 the ltr8 libraries is published at https://ltr8.io.
 
-Nothing is released yet.
+The current release is 1.0.0, on npm:
+
+```sh
+npm install @ltr8/jsonpointer
+```
 
 ## Use
 
@@ -77,43 +81,69 @@ which counts UTF-16 units of a string and octets of a `Uint8Array`:
 | `CHARACTER` | in a fragment, a character RFC 3986's `fragment` does not admit               |
 | `PERCENT`   | in a fragment, a `%` without two hexadecimal digits after it                  |
 
+A minor version may add a reason; a caller that matches every reason keeps a default case.
+
+Either error, this or the `JsonPointerConstraintError` of a length (How long a text may be), is a
+`JsonPointerParserError`, the type `JsonPointerSyntaxError | JsonPointerConstraintError`, and
+`isJsonPointerParserError(e)` tells one from any other value: what catching every refusal of a
+read, and no other error, asks. `instanceof` narrows the union to each kind. No refusal of this
+library is a limit, the kind no option moves: a `maxLength` may be raised to its greatest, and a
+text past even that is refused as `MAX_LENGTH`, its `bound` the figure. A minor version may add a
+kind of refusal, as it may a reason, so a caller that narrows over the kinds keeps a default arm.
+
 `jsonPointerRefusal` and `jsonPointerFragmentRefusal` answer the same as frozen data and make no
 error, and a `tryParse` and an `isValid` throw nothing, whatever they are given.
+
+A refusal holds nothing of the text, and is safe to log whatever the text was. Its message states
+the reason and the index, `not a JSON Pointer: the tilde at index 2 begins no escape`, and no
+message, field or cause holds a character or an octet of the text. A caller that shows the text
+quotes it itself, with `@ltr8/unicode-units`' `quote`:
+
+```ts
+import { quote } from '@ltr8/unicode-units';
+
+const text = '/a~2';
+const refusal = jsonPointerRefusal(text);
+if (refusal !== undefined) console.log(`${quote(text)}: ${JSON.stringify(refusal)}`);
+```
 
 ### How long a text may be
 
 | What is read   | Default | At most | Counted in                                                    |
 | -------------- | ------- | ------- | ------------------------------------------------------------- |
-| A pointer      | 1,024   | 8,192   | UTF-8 bytes of the text as it is written: `~0` counts two     |
-| A URI fragment | 8,192   | 65,536  | UTF-8 bytes of the text as it is written: `%C3%A9` counts six |
+| A pointer      | 1,024   | 8,192   | Code points of the text as it is written: `~0` counts two     |
+| A URI fragment | 8,192   | 65,536  | Code points of the text as it is written: `%C3%A9` counts six |
 
-The limits are this library's and no standard's. A parser takes a longer text:
+The bounds are this library's and no standard's. A parser takes a longer text:
 
 ```ts
 import { jsonPointerParser, jsonPointerRefusal } from '@ltr8/jsonpointer';
 
 const long = `/${'a'.repeat(2000)}`;
-jsonPointerRefusal(long); // { constraint: 'MAX_LENGTH' }
+jsonPointerRefusal(long); // { constraint: 'MAX_LENGTH', bound: 1024 }
 const parser = jsonPointerParser({ maxLength: 4096 });
 parser.parse(long); // the pointer
 ```
 
 `jsonPointerFragmentParser` makes one of a fragment. Each has `parse`, `tryParse`, `isValid` and
-`refusal`. A text longer than the greatest limit is for a reader of one's own.
+`refusal`. A text longer than the greatest bound is for a reader of one's own.
 
-A text past the limit is refused before any of it is read as a pointer, so it may be one or not. It
+A text past the bound is refused before any of it is read as a pointer, so it may be one or not. It
 is refused for the constraint `MAX_LENGTH`: a `JsonPointerConstraintError`, a `RangeError` with the
-`constraint` and no index, whose message says `is longer than maxLength, 1024 UTF-8 bytes`. A refusal
-tells it from a malformed text: `'constraint' in refusal`. `minLength` is optional, and refuses a
-shorter text as `MIN_LENGTH`.
+`constraint`, the `bound` it held the text to, the `minLength` or `maxLength`, and no index, whose
+message says `the text is longer than maxLength, 1024 code points` and nothing more of the text. A
+refusal tells it from a malformed text: `'constraint' in refusal`. `minLength` is optional, and
+refuses a shorter text as `MIN_LENGTH`. A minor version may add a constraint; a caller that matches
+every constraint keeps a default case.
 
-Only a text that is read is limited. A pointer made of its tokens, and the text and the fragment
+Only a text that is read is bounded. A pointer made of its tokens, and the text and the fragment
 written of one, may be longer than a read takes.
 
 ## Requirements
 
 - Node 24 or later, or a current browser. The library uses no Node built-in and no DOM API.
-- No dependencies.
+- One dependency, `@ltr8/unicode-units`, of the same family, which counts a text in code points
+  and decodes UTF-8. Nothing outside the family.
 - ESM and CommonJS builds, with type declarations for each.
 
 ## Building
@@ -132,8 +162,9 @@ npm run smoke            # packs, installs into a throwaway project, imports it 
 
 ## Issues and contributions
 
-Every port of the project answers the same questions, and the same version number means the same
-answers in each, but for the
+Every port of the project answers the same questions. The ports agree on `MAJOR.MINOR`, and the
+patch is each port's own: every port at one `MAJOR.MINOR` has the same surface and gives the same
+answers, but for the
 [differences the hub lists](https://github.com/ltr8-io/ltr8-jsonpointer/blob/main/docs/differences.md).
 
 A problem with this library, or with the project, is reported at the hub's
@@ -152,4 +183,4 @@ tree of values is addressed by JSON Pointers. It knows nothing of TSON and is us
 
 Copyright (c) 2026, [Litterat Pty Ltd](https://litterat.io).
 
-Apache License 2.0; see [LICENSE](https://github.com/ltr8-io/ltr8-jsonpointer-typescript/blob/main/LICENSE).
+Apache License 2.0; see [LICENSE](https://github.com/ltr8-io/ltr8-jsonpointer-typescript/blob/v1.0.0/LICENSE).

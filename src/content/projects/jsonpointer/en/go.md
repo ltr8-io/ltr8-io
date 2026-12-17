@@ -3,7 +3,7 @@ title: "ltr8-jsonpointer-go"
 description: "jsonpointer is a Go package that reads and writes a JSON Pointer, as RFC 6901 defines it: the text /foo/0/a~1b, and the same pointer as a URI fragment identifier, #/foo/0/a~1b. It reads each text strictly, tells a caller why and where a text is refused, makes a pointer from reference tokens, writes it as a fragment, answers whether a token is an array index, and holds a read to a length. It evaluates a pointer against no document: section 4 and section 7 of the RFC are an application's."
 source:
   repository: ltr8-jsonpointer-go
-  ref: "3f88c1a"
+  ref: "v1.0.0"
   path: README.md
 ---
 
@@ -19,9 +19,12 @@ A pointer is the standard library's `jsontext.Pointer` of `encoding/json/jsontex
 
 It is the Go port of the ltr8-jsonpointer project, one library in several languages, whose hub is
 [ltr8-io/ltr8-jsonpointer](https://github.com/ltr8-io/ltr8-jsonpointer). The documentation of the
-ltr8 libraries is published at https://ltr8.io.
+ltr8 libraries is published at https://ltr8.io, and this port's page is
+https://ltr8.io/jsonpointer/go/.
 
-Nothing is released yet.
+```
+go get ltr8.io/jsonpointer@v1.0.0
+```
 
 ## Use
 
@@ -55,7 +58,7 @@ of the text frees it.
 
 ### What it refuses
 
-A read of a text that is no pointer gives a `*ParseError`, which `errors.AsType` or `errors.As`
+A read of a text that is no pointer gives a `*SyntaxError`, which `errors.AsType` or `errors.As`
 finds. Its `Reason` is one of five, the same in every port of the project, and its `Index` counts
 bytes from the start of the text given:
 
@@ -67,6 +70,8 @@ bytes from the start of the text given:
 | `ReasonStart` | a pointer that is not empty and does not begin with `/` | 0 |
 | `ReasonEscape` | a `~` that `0` or `1` does not follow, the end of the text included | the `~`, and in a fragment the `%` of a `%7E` |
 
+A minor version may add a reason; a caller that matches every reason keeps a default arm.
+
 A text with several faults is refused for the first of the lowest layer that has one: the
 fragment's characters, then the encoding, then the pointer's `START` and then `ESCAPE`. So a text
 that is no UTF-8 is refused for that whatever precedes it, a lone `~` before a byte of `0xFF`
@@ -74,14 +79,14 @@ included, and a fragment of a space and a bad `%` is refused at the first of the
 
 ```go
 _, err := jsonpointer.Parse("/a~2")
-if refusal, ok := errors.AsType[*jsonpointer.ParseError](err); ok {
+if refusal, ok := errors.AsType[*jsonpointer.SyntaxError](err); ok {
 	fmt.Println(refusal.Reason, refusal.Index)
 }
 _, err = jsonpointer.Parse("/" + strings.Repeat("a", 1024))
 fmt.Println(err)
 // Output:
 // ESCAPE 2
-// jsonpointer: the text is longer than MaxLength
+// jsonpointer: the text is longer than MaxLength, 1024 code points
 ```
 
 A text is a `string`, which holds any bytes, so the one read serves a text and its octets. A text
@@ -159,19 +164,22 @@ or judge the value that was read with `Valid`, which refuses `abc` and `/a~2`. A
 these (`TestWhatTheHostPutsIntoAPointer`).
 
 `Child` and `Fragment` judge their pointer by its form first, and refuse one that is none with the
-`*ParseError` that `Parse` gives its text, the same reason and index. The pointer is judged before
+`*SyntaxError` that `Parse` gives its text, the same reason and index. The pointer is judged before
 the token. They bound no length: a pointer longer than a read admits is extended and written in
 full. `FromTokens` and `Parse` are given no pointer, and what each answers with no error is always
 one.
 
 ### The length of a text
 
-Every read holds the text to a maximum length in octets: 1,024 for a pointer and 8,192 for a
-fragment, as the text is written, so `~0` counts two and `%C3%A9` six. A text of 341 characters of
-three octets after a `/` is a pointer of 1,024 and is read, and one of 342 is refused. A caller
-raises the maximum to at most 8 times it, 8,192 and 65,536, with a parser made from options. The
-length is judged first, from the length alone: no byte of a text that is too long or too short is
-read, whatever else is wrong with it.
+Every read holds the text to a maximum length in code points: 1,024 for a pointer and 8,192 for a
+fragment, as the text is written, so `~0` counts two and `%C3%A9` six. A character counts one
+whatever its octets, and so does each maximal subpart of ill-formed UTF-8 (section 3.9 of the
+Unicode Standard): a text of 1,023 characters of four octets after a `/` is a pointer of 1,024 and
+is read, and one of 1,024 is refused. A caller raises the maximum to at most 8 times it, 8,192 and
+65,536, with a parser made from options. The length is judged first, by ltr8-unicode-units, and
+reads no more of the text than the answer needs: a text of more than four times the maximum in
+bytes, or of fewer bytes than a minimum, is refused unread, and one of up to the maximum in bytes is
+within it unread. Whatever else is wrong with a text, it is refused for its length first.
 
 ```go
 parser, err := jsonpointer.NewParser(jsonpointer.ParserOptions{MaxLength: new(8192)})
@@ -186,13 +194,16 @@ fmt.Println(err)
 _, err = jsonpointer.NewParser(jsonpointer.ParserOptions{MaxLength: new(8193)})
 fmt.Println(err)
 // Output:
-// jsonpointer: the text is longer than MaxLength
+// jsonpointer: the text is longer than MaxLength, 1024 code points
 // <nil>
 // jsonpointer: MaxLength is 8193, above 8192
 ```
 
 A text past the maximum is refused with a `*ConstraintError`, which names the option, `MinLength`
-or `MaxLength`, and no index. An option is a pointer, `nil` where it is not set, since a
+or `MaxLength`, and holds the figure the text was held to as `Bound`, in code points, and no index.
+Either refusal is a `ParserError`, an interface that `*SyntaxError` and `*ConstraintError` alone
+implement, so `errors.As` finds either by it and a type switch over one has a `default`: a later
+version may add a kind. An option is a pointer, `nil` where it is not set, since a
 `MaxLength` of 0 is a number that a caller sets: it admits the empty text alone. `NewParser`
 refuses options that admit nothing: one below 0, a `MaxLength` past its upper bound, and a
 `MinLength` past the maximum, which is the default where `MaxLength` is not set. **The error is
@@ -201,8 +212,8 @@ it is used, so a caller who ignores the error is told where the parser is used, 
 read under no option.
 
 Making a pointer from tokens, and writing one, are not limited: the maximum is on a text that is
-read. A pointer that a fragment of 65,536 octets stands for may be longer than a pointer's upper
-bound.
+read. A pointer that a fragment of 65,536 code points stands for may be longer than a pointer's
+upper bound.
 
 ### A token
 
@@ -229,29 +240,36 @@ The largest texts that the options admit:
 
 | Call | Text | Time | Allocations |
 |---|---|---:|---|
-| `Parse` of a pointer | 32 octets | 23 ns | none |
-| `Parse` of a pointer | 8,192 octets, ASCII | 4.5 us | none |
-| `Parse` of a pointer | 8,192 octets, characters of 2 to 4 octets | 9.9 us | none |
-| `ParseFragment` | 65,536 octets, no `%` | 120 us | none |
+| `Parse` of a pointer | 32 octets | 15 ns | none |
+| `Parse` of a pointer | 8,192 octets, ASCII | 0.22 us | none |
+| `Parse` of a pointer | 8,192 octets, characters of 2 to 4 octets | 4.7 us | none |
+| `ParseFragment` | 65,536 octets, no `%` | 125 us | none |
 | `ParseFragment` | 65,536 octets of `%C3%A9%E2%82%AC` | 165 us | 24,576 B, once |
 | `ParseFragment` | 65,536 octets, every one of them encoded (`%41%42%43` and so on) | 108 us | 24,576 B, once |
-| `ParseFragment` | 65,536 octets of `a%7E0b~1c` repeated, plain octets among the encoded and the escapes: the dearest read found | 227 us | 57,344 B, once |
-| a pointer refused at its last character | 8,192 octets | 4.5 us | the 24 B of the error |
+| `ParseFragment` | 65,536 octets of `a%7E0b~1c` repeated, plain octets among the encoded and the escapes: the dearest read found | 232 us | 57,344 B, once |
+| a pointer refused at its last character, `ESCAPE` | 8,192 octets | 0.22 us | the 24 B of the error |
+| a pointer refused at its last character, `ENCODING` | 8,192 octets | 3.7 us | 48 B in two allocations: the error, and ltr8-unicode-units' refusal for the index |
+| the same, of characters cut at the end | 8,192 octets | 22 us | 48 B in two allocations |
 | a fragment refused at its last character, `ESCAPE` or `ENCODING` | 65,536 octets | 115 us | the 24 B of the error |
-| a fragment refused at its last character, `CHARACTER` or `PERCENT` | 65,536 octets | 30 us | the 24 B of the error |
-| any text refused for its length | any | 7 to 8 ns | the 16 B of the error |
+| a fragment refused at its last character, `CHARACTER` or `PERCENT` | 65,536 octets | 31 us | the 24 B of the error |
+| a pointer of 8,193 octets refused for its length | 8,193 octets, ASCII | 4.6 us | the 16 B of the error |
+| a fragment of 65,537 octets refused for its length | 65,537 octets | 36 us | the 16 B of the error |
+| a text of more than four times the maximum in octets, refused for its length | any | 7 to 8 ns | the 16 B of the error |
 
-A read costs about 0.55 ns an octet for a pointer of ASCII and 1.8 ns for a fragment, whatever the
+A read costs about 0.03 ns an octet for a pointer of ASCII and 1.9 ns for a fragment, whatever the
 size, and the dearest read, of a fragment that mixes plain octets with encoded ones and escapes, 3.5
-ns an octet. The dearest refusal costs what a read of the text costs, since the text is scanned to
-its end for a fault of the encoding before any other. `Valid` makes nothing. A parsed pointer keeps
+ns an octet. A text between the maximum and four times it in octets is counted to find its length
+too: about 0.55 ns an octet of ASCII. The dearest refusal costs what a read of the text costs,
+since the text is scanned to its end for a fault of the encoding before any other. `Valid` makes
+nothing. A parsed pointer keeps
 the bytes of its text and a 16-byte header, and Go rounds a block up to its size class, so what a
 fragment makes is a little more than the octets that it stands for.
 
 ## Requirements
 
 Go 1.27 or later, the first in which `encoding/json/jsontext` builds with no experiment set, and
-nothing else: the package uses the standard library alone.
+one dependency, [ltr8-unicode-units](https://github.com/ltr8-io/ltr8-unicode-units) v1.0.1, which
+counts the length in code points.
 
 ## Building
 
@@ -267,8 +285,8 @@ GOARCH=386 go test ./...         # where an int has 32 bits; it runs on x86 alon
 
 ## Issues and contributions
 
-Every port of the project answers the same questions, and the same version number means the same
-answers in each, but for the
+Every port of the project answers the same questions, and the ports agree on `MAJOR.MINOR`, and the
+patch is each port's own: every port at one `MAJOR.MINOR` gives the same answers, but for the
 [differences the hub lists](https://github.com/ltr8-io/ltr8-jsonpointer/blob/main/docs/differences.md).
 
 A problem with this library, or with the project, is reported at the hub's
@@ -287,4 +305,4 @@ implementations read the text of a pointer. It knows nothing of TSON and is usef
 
 Copyright (c) 2026, [Litterat Pty Ltd](https://litterat.io).
 
-Apache License 2.0; see [LICENSE](https://github.com/ltr8-io/ltr8-jsonpointer-go/blob/main/LICENSE).
+Apache License 2.0; see [LICENSE](https://github.com/ltr8-io/ltr8-jsonpointer-go/blob/v1.0.0/LICENSE).

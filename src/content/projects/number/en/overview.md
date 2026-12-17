@@ -49,8 +49,8 @@ values. A value is read exactly, or to the nearest IEEE 754 binary64 or binary32
   binary64, an exact fraction or an exact complex number.
 - **A binary64 written as a token** that the grammar reads back to the same bits, NaN as `.nan` and
   the infinities as `+.inf` and `-.inf`; and an exact decimal written as a number of RFC 8259.
-- **A refusal**: of a text, with a reason and an index; or of a value or a length, naming the option
-  it breaks.
+- **A refusal**: of a text, with a reason and an index; of a value or a length, naming the option it
+  breaks; or of a value past a limit that no option moves, naming the limit.
 
 ## What every implementation does
 
@@ -65,23 +65,31 @@ Each implementation keeps the same contract, and the hub's conformance suite hol
 - **The whole text is read.** A text the grammar does not match in full is no number, never a prefix
   of one: `007`, `1.`, `1_`, `0X1F`, `.NaN` and `3e` are refused under every grammar. A digit is
   ASCII's alone, and a digit of another script is refused where it stands.
-- **A refusal says why and where.** A text is refused for `CHARACTER`, a character that no text of
-  the form goes on with, or `END`, a text that stops before its form is complete. A typed read adds
-  `DECIMAL`, a decimal read as an integer; `SPECIAL_VALUE`, NaN or an infinity read to a type that
-  has none; and `RANGE`, a value its type does not hold. Each carries an index into the text. A
-  refusal by an option names the option and no index. The reason, the index and the option are the
-  same in every port; the message is each port's own.
-- **A text is bounded before it is read.** A text longer than 128 octets of UTF-8 is refused for
-  `MAX_LENGTH` before any of it is read, whether or not it is a number, unless the caller raises the
-  limit, to 1,024 at most. A read to an integer or an exact decimal holds the digits of the value
-  written out to the same limit, so `1e127` is read and `1e128` refused. The limit is the library's
-  and no standard's, and there is no way to ask for none: a longer text takes a parser of one's own.
-  A scan holds no length, since it builds nothing. The limit bounds the text, and `max` the value.
+- **A refusal says why and where, and is of one of three kinds.** A text is refused as syntax for
+  `CHARACTER`, a character that no text of the form goes on with, or `END`, a text that stops before
+  its form is complete; a typed read adds `DECIMAL`, a decimal read as an integer, and
+  `SPECIAL_VALUE`, NaN or an infinity read to a type that has none. Each carries an index into the
+  text. A constraint names the option a value or a length breaks, and has no index. A limit is a
+  bound that no option moves, and carries it: `RANGE`, a value its type does not hold, and
+  `EXPONENT`, an exact decimal past decimal128's exponents. The kind, the reason, the index, the
+  option and the limit are the same in every port; the message is each port's own. A later version
+  may add a kind or a reason, so a caller keeps a default arm.
+- **A text is bounded before it is read.** A text longer than 128 code points is refused for
+  `MAX_LENGTH` before it is read, whether or not it is a number, unless the caller raises the limit,
+  to 1,024 at most. A read to an integer holds the digits of the value written out to the same
+  limit, so `1e127` is read and `1e128` refused. The limit is the library's and no standard's, and
+  there is no way to ask for none: a longer text takes a parser of one's own. A scan holds no
+  length, since it builds nothing. The limit bounds the text, and `max` the value.
 - **A float is the nearest, rounded once.** A read to a binary64 or a binary32 answers the float
   nearest the text's exact value, ties to even. The nearest may be an infinity, from the point
   halfway between the greatest finite float and the next power of two, or a zero, each of the text's
-  sign. With the option to refuse overflow, a finite text that rounds to an infinity is `RANGE`;
-  `.inf` is no overflow, and no text is refused for rounding to zero.
+  sign. With the option to refuse overflow, a finite text that rounds to an infinity is refused,
+  for the constraint `REFUSE_OVERFLOW`; `.inf` is no overflow, and no text is refused for rounding
+  to zero.
+- **An exact decimal is held to decimal128's exponents.** The power of ten of its leading digit lies
+  from -6,176 to 6,144, as IEEE 754 decimal128 holds it, subnormals included, and a value past
+  either end is refused for `EXPONENT`. A zero is always read. A literal's length and a value's size
+  are two bounds.
 - **A bound judges the exact value, never the float.** `0.30000000000000001` is above a `max` of
   `0.3`, though its binary64 is `0.3`'s. The length is judged first, then the form, the overflow,
   the lower bound, the upper and the step. A bound or a step has at most 1,024 digits and a power of
@@ -95,12 +103,13 @@ Each implementation keeps the same contract, and the hub's conformance suite hol
   format of IEEE 754. `float128` and `float256` are not supported, and that is a decision on what
   the library is for: both are rare in data interchange, and call for handling of the caller's own,
   and none of the languages it is written in has a stable built-in type for either. In their place,
-  the form of a number holds its text whole, whatever its exponent. Its exact decimal does not cover
-  the range: it has at most 1,024 digits written out, where a binary128 goes to about 1.19e4932.
-- **Dependencies.** The Java and TypeScript ports have none, and the Python and Go ports use their
-  standard library alone. The Rust port has one, the
+  the form of a number holds its text whole, whatever its exponent. Its exact decimal covers a
+  binary128's range, which goes to about 1.19e4932, and not a binary256's.
+- **Dependencies.** The Java, TypeScript and Go ports have one, ltr8-unicode-units, of the same
+  family, which counts a text's code points. The Rust port has two: ltr8-unicode-units, and the
   [`bigdecimal`](https://crates.io/crates/bigdecimal) crate, which it exports as
-  `ltr8_number::bigdecimal`; it needs `alloc` and not the standard library.
+  `ltr8_number::bigdecimal`; it needs `alloc` and not the standard library. The Python port has
+  none, since a `str`'s length is its code points.
 
 ## Where the implementations differ
 
@@ -121,30 +130,35 @@ The contract is the same; its spelling follows the language.
 | An exact decimal | `parseBigDecimal`, the JDK's `BigDecimal` | `parseDecimal`, a `Decimal` of its own | `parse_decimal`, `decimal.Decimal` | `ParseDecimal`, a `Decimal` of its own | `parse::<BigDecimal>`, the `bigdecimal` crate's |
 | An exact fraction | `Rational` | `Rational` | `fractions.Fraction` | `*big.Rat` | none |
 | An exact complex number | `Complex` | `Complex` | `Complex` | none | none |
-| A text refused | `NumberSyntaxException` | `NumberSyntaxError` | `NumberSyntaxError` | `*ParseError` | `NumberError::Syntax` |
-| A value or length refused | `NumberConstraintException` | `NumberConstraintError` | `NumberConstraintError` | `*ConstraintError` | `NumberError::Constraint` |
+| A text refused | `NumberSyntaxException` | `NumberSyntaxError` | `NumberSyntaxError` | `*SyntaxError` | `NumberParserError::Syntax` |
+| A value or length refused | `NumberConstraintException` | `NumberConstraintError` | `NumberConstraintError` | `*ConstraintError` | `NumberParserError::Constraint` |
+| A value past a limit | `NumberLimitException` | `NumberLimitError` | `NumberLimitError` | `*LimitError` | `NumberParserError::Limit` |
 | An index counts | UTF-16 units | UTF-16 units | code points | bytes | bytes |
 
 Java, TypeScript and Python have a read that answers nothing where it refuses, `tryParse` or
 `try_parse`, and Rust has `.ok()` of its `Result`; Go returns an `error` beside the value. The Go
 and the Rust read bytes that may be no UTF-8, and the others read a string alone.
 
-A few differences are on purpose, and the hub lists each:
+A few differences are on purpose, and the hub [lists every
+difference](https://github.com/ltr8-io/ltr8-number/blob/main/docs/differences.md):
 
 - **The TypeScript port rounds a binary32 twice.** It reads a text to the nearest binary64 and
   rounds that to the nearest binary32, since JavaScript's `Math.fround` is its only conversion to
   one. A few texts beside the point halfway between two binary32 values so read as the other of the
   two, and a text just below the point where a binary32 overflows reads as an infinity, or is
-  `RANGE` under the option to refuse overflow. This holds until the port carries its own conversion.
+  refused for `REFUSE_OVERFLOW` under the option to refuse overflow. This holds until the port
+  carries its own conversion.
 - **The Go port reads a `MaxLength` of 0 as one not set**, and makes a grammar of the default, 128,
   where the other ports refuse to make one. A Go program states its options in a struct, whose
   fields are 0 until they are set.
 - **An exact decimal is written in each port's own spelling.** Each writes a number of RFC 8259 that
   reads back to the same number: one times ten to the third is `1E+3` in Java and Python, `1e3` in
   Go, and `1000` in TypeScript and Rust.
-- **Some ports have entry points the others lack.** Java and TypeScript answer whether a text is a
-  hexadecimal float, whatever its value. TypeScript alone reads a safe integer, of -(2^53 - 1) to
-  2^53 - 1, and judges a value already read against a parser's options.
+
+Some ports have entry points the others lack, which the hub's [map of
+names](https://github.com/ltr8-io/ltr8-number/blob/main/docs/surface.md) shows. Java and TypeScript
+answer whether a text is a hexadecimal float, whatever its value. TypeScript alone reads a safe
+integer, of -(2^53 - 1) to 2^53 - 1, and judges a value already read against a parser's options.
 
 ## Origin
 

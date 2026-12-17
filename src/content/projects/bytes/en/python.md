@@ -3,7 +3,7 @@ title: "ltr8-bytes"
 description: "ltr8-bytes reads and writes four of the five base encodings of RFC 4648: base64, base64url, base32 and base16. It reads a text strictly, says why and where it refuses one, and writes octets as text. Octets are carried as text where only text can go. Base32hex, section 7, is not read or written."
 source:
   repository: ltr8-bytes-python
-  ref: "29df4f5"
+  ref: "v1.0.0"
   path: README.md
 ---
 
@@ -28,8 +28,8 @@ the project's conformance suite.
 - No dependencies: the library imports nothing outside the standard library.
 - Typed: the package carries `py.typed`, and its own types pass `mypy --strict`.
 
-Nothing is released yet, so there is no package to install. It is imported as `ltr8.bytes`, and
-`ltr8` is a namespace package that other ltr8 libraries share.
+Install it with `pip install ltr8-bytes`. It is imported as `ltr8.bytes`, and `ltr8` is a namespace
+package that other ltr8 libraries share.
 
 ## A first look
 
@@ -55,7 +55,7 @@ try:
 except BytesSyntaxError as error:
     error.reason  # 'CHARACTER'
     error.index  # 4
-    str(error)  # "the character at index 4, '\\n', is not of the base64 alphabet"
+    str(error)  # 'the character at index 4 is not of the base64 alphabet'
 ```
 
 Beside the read are one whose name begins `try_`, for a caller who wants no exception, and one that
@@ -101,8 +101,8 @@ Everything is in `ltr8.bytes`. The value is `bytes`, and the text a `str`.
 | What it was made of                                    | `parser.encoding`, `parser.length`, `parser.min_length`, `parser.max_length` |
 | The option that this many octets break, if any         | `parser.violation(octets)`, a `Constraint` or `None`          |
 | A text that is not of the encoding                     | `BytesSyntaxError`: `reason`, `index`                         |
-| Octets of a number that the options refuse             | `BytesConstraintError`: `constraint`, `count`                 |
-| Either of them                                         | `BytesError`, a `ValueError`                                  |
+| Octets of a number that the options refuse             | `BytesConstraintError`: `constraint`, `count`, `bound`        |
+| Either of them                                         | `BytesParserError`, a `ValueError`                            |
 | The types of those names, to annotate with             | `Reason`, `Constraint`                                        |
 
 A parser is immutable, hashable and equal to another of the same options, and it pickles. Make one,
@@ -146,10 +146,11 @@ of it is read. The limits are the library's own, and RFC 4648 sets none.
   with a `max_length` of as much. Options that admit nothing are a `ValueError`: one below 0 or
   above 128 MiB, a `min_length` above the `max_length` that is set or the default, and a `length`
   outside the two. A `max_length` or a `length` of 0 admits the empty text alone.
-- **The number is counted from the size of the text**: the octets of its UTF-8, a lone surrogate
-  three, less the `=` that end it, up to two in base64 and base64url and six in base32. For a text
-  of the encoding it is the number of octets read. For any other it decides alone whether the
-  options or the form refuse the text: `TW$=` counts two, so it is refused for its `$` where
+- **The number is counted from the size of the text**: its code points, a lone surrogate one and
+  each of two in a row one, whatever their octets of UTF-8, less the `=` that end it, up to two in
+  base64 and base64url and six in base32. For a text of
+  the encoding it is the number of octets read. For any other it decides alone whether the options
+  or the form refuse the text: `TW$=` counts two, so it is refused for its `$` where
   `length` is 2, and for its length where `length` is 3.
 - **The options are judged before the length of the text, and the length before any character.** A
   text that the options refuse is refused for that, whatever else is wrong with it.
@@ -177,9 +178,9 @@ ASCII text's size refuses it:
 
 - A text over the limit is refused after looking at the end of it, to find its padding, and nothing
   else. A text of 1 GiB is refused at once, with no memory.
-- A text beyond ASCII is counted a block of 65,536 characters at a time, so a text of any size holds
-  one block: 100 million characters take 90 ms and 0.2 MiB. A part that holds one character beyond
-  ASCII is refused at that, and is not copied to be asked.
+- A text beyond ASCII is sized by its length in code points, which `str` holds, so a text of any
+  size is sized at once and in no memory. A part that holds one character beyond ASCII is refused
+  at that, found in place, and is not copied to be asked.
 - A text that is refused for a character is first offered to the decoder, which holds the octets it
   had made, and then searched once for the character, at about 5 ns a character without a copy:
   base64 of 16 MiB is read in 28 ms on 3.11 and 5 ms on 3.15, and is refused at its last quantum in
@@ -200,7 +201,9 @@ ASCII text's size refuses it:
   index. So `éAAA` is refused for its first character and not for its length.
 - **The reasons are four**: `LENGTH`, `CHARACTER`, `PADDING` and `TRAILING`. A constraint is the
   name of its option in upper case: `MIN_LENGTH`, `MAX_LENGTH` or `LENGTH`. The reason, the index
-  and the constraint are the same in every port, and a message is this port's own.
+  and the constraint are the same in every port, and a message is this port's own. A minor version
+  may add an encoding, a reason or a constraint; a caller that matches every one keeps a default
+  arm.
 - **Base64 and base64url are judged from the left.** A `=` that begins a quantum, follows its first
   character, or follows its second without a second `=`, is `PADDING` at that `=`. A character after
   the padding is `TRAILING` at the first of them. Base32 is judged for the run of `=` that ends it,
@@ -227,10 +230,12 @@ ASCII text's size refuses it:
 - **A list of options admits what it holds**: an option is unset where it is `None`, and a 0 is a
   number. A `bool` is no number, and neither is a `float` that equals one: both are a `TypeError`.
   A parser holds plain `int`s of its own, and not the caller's objects.
-- **The message of a refusal, `str(error)`, can be logged whatever the text.** It shows one
-  character at most, as an escape, and a number. A `BytesSyntaxError` has no attribute that holds
-  the text, but its traceback does hold it, as any exception's does: a caller who keeps errors drops
-  that with `error.with_traceback(None)`.
+- **A refusal holds nothing of the text, and `str(error)` can be logged whatever the text.** The
+  message states the reason, the index, counted in the text passed, and a length or a count. No
+  message, attribute, cause or note holds a character of the text, quoted or named. A caller that
+  shows its text quotes it itself, with the `quote` of ltr8-unicode-units. The traceback of an error
+  that was caught does hold the frames that read the text, as any exception's does: a caller who
+  keeps errors drops that with `error.with_traceback(None)`.
 - **An argument of the wrong type is a `TypeError`**, also from a read whose name begins `try_`, and
   an encoding that is none of the four is a `ValueError`.
 
@@ -274,8 +279,9 @@ macOS, whose allocator keeps freed blocks.
 ## Issues and contributions
 
 This library is the Python port of the ltr8-bytes project, whose hub is
-[ltr8-io/ltr8-bytes](https://github.com/ltr8-io/ltr8-bytes). The same version number means the same
-behaviour in each port. The project's documentation is published at https://ltr8.io.
+[ltr8-io/ltr8-bytes](https://github.com/ltr8-io/ltr8-bytes). Every port at the same `MAJOR.MINOR`
+has the same surface and gives the same answers; the patch is each port's own. The project's
+documentation is published at https://ltr8.io.
 
 A problem with this library is reported at the hub's
 [issues](https://github.com/ltr8-io/ltr8-bytes/issues). Pull requests are not accepted here: the

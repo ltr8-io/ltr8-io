@@ -4,10 +4,10 @@ ltr8.io is the home of the ltr8 libraries and their documentation: small impleme
 published standards, which depend on nothing outside the family except where a language lacks what a
 library needs: in Rust, a crate for a value the language has no type for, and for
 ltr8-unicode-identifier, a normalization package in Go and in Rust. Each is written in Java,
-TypeScript, Python, Go and Rust, or to be. There are ten: **ltr8-iregex**,
-**ltr8-unicode-identifier** and **ltr8-unicode-units**, the base the others are to count text by,
-released; **ltr8-uuid**, **ltr8-bytes**, **ltr8-datetime**, **ltr8-http**, **ltr8-internet**,
-**ltr8-number** and **ltr8-jsonpointer**, in development. TSON's own implementations join when they
+TypeScript, Python, Go and Rust. There are ten, every port of each released:
+**ltr8-unicode-units**, the base most of the others count text by, **ltr8-unicode-identifier**,
+**ltr8-iregex**, **ltr8-number**, **ltr8-bytes**, **ltr8-uuid**, **ltr8-datetime**,
+**ltr8-internet**, **ltr8-http** and **ltr8-jsonpointer**. TSON's own implementations join when they
 are published. `README.md` has the table, and `../ltr8-io-standards` manages the family.
 
 The site is built like its sibling, `../tson-io`: Astro, Tailwind, static output on Cloudflare,

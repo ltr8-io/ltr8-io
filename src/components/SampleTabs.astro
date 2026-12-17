@@ -1,0 +1,106 @@
+---
+/**
+ * One project's samples in one card, a tab for each language. Choosing a language chooses it in
+ * every card on the page that has it, and is remembered, so a reader picks a language once.
+ * Without script the first tab's sample is shown.
+ */
+import { Code } from 'astro:components';
+
+export interface Sample {
+  /** The language's slug, which the tabs of every card share. */
+  language: string;
+  name: string;
+  /** The version, or the status where none is released. */
+  state: string;
+  code: string;
+  lang: string;
+  released: boolean;
+}
+
+interface Props {
+  id: string;
+  label: string;
+  samples: Sample[];
+}
+
+const { id, label, samples } = Astro.props;
+const tabId = (s: Sample) => `${id}-tab-${s.language}`;
+const panelId = (s: Sample) => `${id}-panel-${s.language}`;
+---
+
+<div
+  class:list={[
+    'sample border border-gray-200 rounded-md border-l-3 min-w-0',
+    samples.some((s) => s.released) ? 'border-l-teal-600' : 'border-l-gray-300',
+  ]}
+  data-sample-tabs
+>
+  <div role="tablist" aria-label={label} class="flex flex-wrap gap-x-3 px-3.5 border-b border-gray-100">
+    {samples.map((s, i) => (
+      <button
+        type="button"
+        role="tab"
+        id={tabId(s)}
+        aria-controls={panelId(s)}
+        aria-selected={i === 0 ? 'true' : 'false'}
+        tabindex={i === 0 ? 0 : -1}
+        data-language={s.language}
+        class="font-mono text-[11px] uppercase tracking-widest pt-2 pb-1.5 -mb-px border-b-2 border-transparent text-gray-400 hover:text-gray-700 aria-selected:border-teal-600 aria-selected:text-teal-800 aria-selected:font-semibold cursor-pointer"
+      >{s.name}</button>
+    ))}
+  </div>
+  {samples.map((s, i) => (
+    <div role="tabpanel" id={panelId(s)} aria-labelledby={tabId(s)} data-language={s.language} hidden={i !== 0}>
+      <div class="font-mono text-[11px] uppercase tracking-widest text-gray-400 px-3.5 pt-2">{s.state}</div>
+      <div class="px-3.5 pb-3 pt-1 text-[13px] leading-6 min-w-0">
+        <Code code={s.code} lang={s.lang as any} theme="github-light" />
+      </div>
+    </div>
+  ))}
+</div>
+
+<script>
+  const KEY = 'ltr8-language';
+  const cards = () => document.querySelectorAll<HTMLElement>('[data-sample-tabs]');
+
+  /** Shows `language` in every card that has it; a card without it keeps what it shows. */
+  function choose(language: string) {
+    for (const card of cards()) {
+      const tabs = card.querySelectorAll<HTMLButtonElement>('[role="tab"]');
+      if (![...tabs].some((tab) => tab.dataset.language === language)) continue;
+      for (const tab of tabs) {
+        const on = tab.dataset.language === language;
+        tab.setAttribute('aria-selected', String(on));
+        tab.tabIndex = on ? 0 : -1;
+      }
+      for (const panel of card.querySelectorAll<HTMLElement>('[role="tabpanel"]')) {
+        panel.hidden = panel.dataset.language !== language;
+      }
+    }
+  }
+
+  for (const card of cards()) {
+    const tabs = [...card.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
+    tabs.forEach((tab, i) => {
+      tab.addEventListener('click', () => {
+        choose(tab.dataset.language!);
+        try {
+          localStorage.setItem(KEY, tab.dataset.language!);
+        } catch {}
+      });
+      tab.addEventListener('keydown', (event) => {
+        const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
+        if (!step) return;
+        event.preventDefault();
+        const next = tabs[(i + step + tabs.length) % tabs.length];
+        next.focus();
+        next.click();
+      });
+    });
+  }
+
+  try {
+    const saved = localStorage.getItem(KEY);
+    if (saved) choose(saved);
+  } catch {}
+</script>

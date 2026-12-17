@@ -3,7 +3,7 @@ title: "ltr8-number"
 description: "ltr8-number is a Rust library that reads a number's text in full, against a grammar the caller sets, and gives the number's form as written and its exact value. The grammar's plainest setting reads exactly the number of RFC 8259, JSON's. Its wider settings read forms other standards define: the hexadecimal floating constant of C99, ISO/IEC 9899:1999 (WG14), which IEEE 754-2019 names for a hexadecimal significand, and the special values .nan and .inf of the core schema of YAML 1.2.2."
 source:
   repository: ltr8-number-rust
-  ref: "57cf20f"
+  ref: "v1.0.0"
   path: README.md
 ---
 
@@ -20,7 +20,18 @@ It is the Rust port of the ltr8-number project, one library in several languages
 [ltr8-io/ltr8-number](https://github.com/ltr8-io/ltr8-number). The documentation of the ltr8
 libraries is published at https://ltr8.io.
 
-Nothing is released yet.
+## Install
+
+```sh
+cargo add ltr8-number
+```
+
+Or in `Cargo.toml`:
+
+```toml
+[dependencies]
+ltr8-number = "1.0"
+```
 
 ## Use
 
@@ -127,17 +138,24 @@ of the languages that the library is written in, or is next to be, has a stable 
 either: Java, TypeScript, Rust, Go and Python.
 
 In place of them, the form of a number holds its text whole, whatever its exponent. Its exact
-decimal does not cover the range: it has at most 1,024 digits written out, where a binary128 goes to
-about 1.19e4932.
+decimal covers a binary128's range, which goes to about 1.19e4932, and not a binary256's: its
+exponent is held to decimal128's (How long a text may be).
 
 ## What it refuses
 
-A read that refuses gives a `NumberError`, which is one of two:
+A read that refuses gives a `NumberParserError`, the base of every refusal of a parse, which is one
+of three kinds:
 
 | | What it holds |
 |---|---|
 | `Syntax` | a `reason`, and an `index` in bytes |
-| `Constraint` | the `constraint`, which is the option broken, and for a length its `limit` |
+| `Constraint` | the `constraint`, which is the option broken, and for a length its `bound`, the figure the length was held to, and `digits`, whether it counts the digits of an integer's value and not the code points of the text. `None` for every other option |
+| `Limit` | the `limit` passed, a bound no option moves, its `bound` as an `i64` on the side the value passed, and an `index`, which `Exponent` has none of |
+
+| `Limit` | What it holds | `bound` |
+|---|---|---|
+| `Range` | an integer an `i64` does not hold, at its index 0 | `i64::MIN` or `i64::MAX` |
+| `Exponent` | a `BigDecimal` whose leading digit's power of ten is outside decimal128's | -6,176 or 6,144 |
 
 | `Reason` | What is wrong |
 |---|---|
@@ -145,11 +163,12 @@ A read that refuses gives a `NumberError`, which is one of two:
 | `End` | the text ends before its form is complete: `-`, `1.`, `0x` |
 | `Decimal` | a decimal read to an integer |
 | `SpecialValue` | `.nan` or an infinity read to a type that has none |
-| `Range` | a value an `i64` does not hold, or with `refuse_overflow` one that rounds to an infinity |
 
-A grammar refuses with the first two only. These enums may gain a member, and so may `NumberForm`,
-so a `match` has an arm for the rest. A refusal holds nothing of the text, so it is safe to log. To
-ask only whether a text is a number, `.is_ok()` answers.
+A grammar refuses with the first two kinds only. With `refuse_overflow`, a finite text that rounds
+to an infinity is refused as the constraint `RefuseOverflow`, with no bound. A minor version may add
+a kind, a reason, a limit or a constraint, and a member to `NumberForm`; a caller that matches every
+one keeps a default arm. A refusal holds nothing of the text, so it is safe to log. To ask only
+whether a text is a number, `.is_ok()` answers.
 
 With `allow_integral_decimals`, a decimal whose value is an integer, `1.0` or `1e3`, is read to one.
 Options that make no grammar or no parser, such as a `min` above the `max`, are a `BuildError` when
@@ -159,37 +178,54 @@ it is built.
 
 | What is read | Default | At most | Counted in |
 |---|---|---|---|
-| A number, rational, complex number or hexadecimal float | 128 | 1,024 | UTF-8 bytes of the text |
-| The exact value of a decimal, a `BigInt` or a `BigDecimal` | 128 | 1,024 | digits of the value written out with no exponent, its sign and its point aside |
+| A number, rational, complex number or hexadecimal float | 128 | 1,024 | code points of the text |
+| The exact value of a `BigInt` | 128 | 1,024 | digits of the value written out with no exponent, its sign and its point aside |
 
-An exponent makes a long value of a short text. `1e-127` has 128 digits written out and is read, and
-`1e-128` is refused, as `1e128` is. So what is read is quick to add, to round and to hash. An `i64`,
-an `f64`, an `f32` and an integer in base 16, 8 or 2 are held to the length of the text alone. An
-exponent above zero adds nothing to a zero, so `0e9` is read as 0, and `0.00` keeps its scale of 2.
+An exponent makes a long integer of a short text. `1e127` has 128 digits written out and is read,
+and `1e128` is refused. An `i64`, an `f64`, an `f32` and an integer in base 16, 8 or 2 are held to
+the length of the text alone.
 
-Both limits are this library's and no standard's. Every integer of 256 bits fits the default, in
-decimal or hexadecimal, separators and all. A grammar takes a longer text, up to 1,024:
+A `BigDecimal` is held to a size instead, IEEE 754 decimal128's exponents. The power of ten of a
+value's leading digit lies from -6,176 to 6,144, subnormals included, and a value past either end
+is refused as `Limit::Exponent`, whatever the length. So `1e200`, `1e1024` and `1e-6176` are
+read at the default length, and `1e6145` and `1e-6177` are not. `Limit::Exponent` is a rule of
+the format and no option: no index goes with it, and `max_length` does not move it. It is judged
+from the text's digits and exponent, before the value is made, after the length and before the
+bounds and the step, so an exponent of any size costs nothing: `1e1000000000` is refused as
+`1e6145` is. A zero is read whatever its exponent, with a scale of 0 to 6,176: `0e9` is read as 0,
+`0.00` keeps its scale of 2, and `0e-9999` has a scale of 6,176. Every arbitrary-precision decimal
+holds `1e1024` cheaply, as a digit and an exponent, and it is writing a value out, or adding two of
+far exponents, that costs. The range bounds both: the sum of `9e6144` and `9e-6176` has 12,321
+digits.
+
+These limits are this library's and no standard's, but for the exponent's, which is decimal128's.
+Every integer of 256 bits fits the default, in decimal or hexadecimal, separators and all. A
+grammar takes a longer text, up to 1,024:
 
 ```rust
 use ltr8_number::bigdecimal::num_bigint::BigInt;
-use ltr8_number::{Constraint, NumberError, NumberGrammar, NumberParser};
+use ltr8_number::{Constraint, NumberGrammar, NumberParser, NumberParserError};
 
 let digits = "9".repeat(617);
 let long = NumberGrammar::builder().max_length(1000).build().unwrap();
 assert!(NumberParser::new(long).parse::<BigInt>(&digits).is_ok());
 
 let refusal = NumberGrammar::JSON.parse(&digits).unwrap_err();
-assert_eq!(refusal.to_string(), "the text is longer than max_length, 128 UTF-8 bytes");
+assert_eq!(refusal.to_string(), "the text is longer than max_length, 128 code points");
 assert!(matches!(
     refusal,
-    NumberError::Constraint { constraint: Constraint::MaxLength, .. }
+    NumberParserError::Constraint { constraint: Constraint::MaxLength, .. }
 ));
 ```
 
-The library does not read a text past 1,024 bytes, which takes a parser of one's own. The limit
-bounds the work that a text and its value cost. A `max` bounds the value.
+The library does not read a text past 1,024 code points, which takes a parser of one's own. The
+limit bounds the work that a text and its value cost. A `max` bounds the value.
 
-A text past the limit is refused before any of it is read, so it may be a number or not. It is a
+A text past the limit is refused before any of it is read as a number, so it may be one or not. A
+text of at most the limit in bytes is not counted, since a code point is a byte or more; one of
+more than four times the limit in bytes is refused unread; one between is counted, in code
+points, as far as the limit and no further. Each maximal subpart of ill-formed UTF-8 counts one, so
+`E2 82` is one and `ED A0 80` is three, as ltr8-unicode-units counts them. It is a
 `Constraint`, and never the `Syntax` of a malformed text. `scan` holds no length, since it makes
 nothing and takes time in line with the text. `min_length` refuses a shorter text in the same way,
 and one above 128 needs a `max_length` beside it. Neither is on a text that is written: `float_text`
@@ -199,9 +235,14 @@ A bound or a `multiple_of` has at most 1,024 digits, and a power of ten of -8,19
 
 ## Requirements
 
-- Rust 1.85 or later. The library needs `alloc` and not the standard library.
-- One dependency, [`bigdecimal`](https://crates.io/crates/bigdecimal), with the crates it brings. It
-  is exported as `ltr8_number::bigdecimal`, so that a program uses the version this library does.
+- Rust 1.85 or later. The library needs `alloc` and not the standard library, and so does its
+  dependency ltr8-unicode-units, which this crate takes with its default `alloc` feature and which
+  then declares `extern crate alloc`
+  ([ltr8-io/ltr8-unicode-units#30](https://github.com/ltr8-io/ltr8-unicode-units/issues/30)).
+- Two dependencies: [`ltr8-unicode-units`](https://crates.io/crates/ltr8-unicode-units), which counts
+  a text's code points against a limit, and [`bigdecimal`](https://crates.io/crates/bigdecimal), with
+  the crates it brings. The second is exported as `ltr8_number::bigdecimal`, so that a program uses
+  the version this library does.
 
 ## Building
 
@@ -220,9 +261,10 @@ installs it.
 
 ## Issues and contributions
 
-Every port of the project answers the same questions, and the same version number means the same
-answers in each, but for the
-[differences the hub lists](https://github.com/ltr8-io/ltr8-number/blob/main/docs/differences.md).
+Every port of the project answers the same questions. The ports agree on `MAJOR.MINOR`, and the
+patch is each port's own, so every port at `1.0.x` gives the answers of the suite at `1.0`, but for
+the [differences the hub
+lists](https://github.com/ltr8-io/ltr8-number/blob/main/docs/differences.md).
 
 A problem with this library, or with the project, is reported at the hub's
 [issues](https://github.com/ltr8-io/ltr8-number/issues), whichever port it concerns. Pull requests
@@ -240,4 +282,5 @@ include numbers. It knows nothing of TSON and is useful without it.
 
 Copyright (c) 2026, [Litterat Pty Ltd](https://litterat.io).
 
-Apache License 2.0; see [LICENSE](https://github.com/ltr8-io/ltr8-number-rust/blob/main/LICENSE).
+Apache License 2.0; see
+[LICENSE](https://github.com/ltr8-io/ltr8-number-rust/blob/main/LICENSE).

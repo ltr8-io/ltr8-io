@@ -3,7 +3,7 @@ title: "ltr8-iregex"
 description: "ltr8-iregex is a Java implementation of I-Regexp, the interoperable regular expression format of RFC 9485. It parses a pattern against the RFC's grammar and tests whether a whole string matches it."
 source:
   repository: ltr8-iregex-java
-  ref: v1.0.0-4-ga773d6a
+  ref: "v1.1.0"
   path: README.md
 ---
 
@@ -25,7 +25,8 @@ search within a string, capture groups or replace text.
 
 - Java 21 or later.
 - JPMS module `io.ltr8.iregex`, exporting the package `io.ltr8.iregex`.
-- No dependencies.
+- One dependency, [ltr8-unicode-units](https://github.com/ltr8-io/ltr8-unicode-units) (`io.ltr8:ltr8-unicode-units`,
+  module `io.ltr8.unicode.units`), which counts a pattern's code points, and none outside the ltr8 libraries.
 - Maven coordinates `io.ltr8:ltr8-iregex:1.0.0`, on Maven Central:
 
   ```kotlin
@@ -49,32 +50,102 @@ sku.matches("ABC-1234 ");      // false: the whole string must match
 sku.matches("ref ABC-1234");   // false
 ```
 
-A pattern outside I-Regexp is refused when it is parsed:
+A pattern is refused when it is parsed, with an `IRegexParserException` of one of three kinds, each asking for a
+different remedy. A caller catches the base and switches over it with no `default`, so that the compiler holds the
+switch to every kind:
 
 ```java
 try {
     IRegex.parse("\\d{4}");
-} catch (IRegexSyntaxException e) {
-    e.position();      // 0
-    e.description();   // '\d' is not a valid I-Regexp escape
-    e.getMessage();    // '\d' is not a valid I-Regexp escape (at position 0 in "\d{4}")
+} catch (IRegexParserException e) {
+    String why = switch (e) {
+        // No I-Regexp: the text must change.
+        case IRegexSyntaxException s -> s.description() + " at " + s.position();     // invalid I-Regexp escape at 0
+        // Longer or shorter than a parser's option: move the option.
+        case IRegexConstraintException c -> c.constraint() + " of " + c.bound();      // MAX_LENGTH of 1024
+        // Past a limit no option moves: another reader is needed.
+        case IRegexLimitException l -> l.limit() + " of " + l.bound() + " at " + l.position(); // EXPANSION of 200000 at 1
+    };
 }
 ```
+
+Every refusal is an `IllegalArgumentException` too, for a caller that tells none of them apart.
 
 ## The public types
 
 | Task                                  | Type and member                                                       |
 |---------------------------------------|-----------------------------------------------------------------------|
-| Parse a pattern                       | `IRegex.parse(String)`, throwing `IRegexSyntaxException`              |
+| Parse a pattern                       | `IRegex.parse(String)`, throwing an `IRegexParserException`           |
 | Parse, judging `\p{..}` by your data  | `IRegex.parse(String, IntUnaryOperator)`                              |
+| Parse with options                    | `IRegex.parser()`, its options, `build()`, then `IRegexParser.parse(String)` |
 | Test a whole string                   | `IRegex.matches(CharSequence)`                                        |
 | Get the source back                   | `IRegex.pattern()`, and `toString()`                                  |
 | Where and why a pattern was refused   | `IRegexSyntaxException.position()`, `description()`, `getMessage()`   |
-| The pattern refused, whole            | `IRegexSyntaxException.pattern()`                                     |
+| Why a pattern's length was refused    | `IRegexConstraintException.constraint()`, `bound()`, `description()`, `getMessage()` |
+| Which limit a pattern passed, and where | `IRegexLimitException.limit()`, `bound()`, `position()`, `description()`, `getMessage()` |
+| Any refusal                           | `IRegexParserException`, sealed: the three above                       |
 
-Those are the only two public types. Two `IRegex` are equal when their patterns are equal and they judge
-categories by the same source, so a parsed pattern serves as a cache key; every pattern parsed without a source
-shares one.
+Those types, with `IRegexParser.Builder` and the enums `IRegexConstraintException.Constraint` and
+`IRegexLimitException.Limit`, are the only public ones. A minor version may add a constraint or a limit; a caller that
+matches every constraint or every limit keeps a default arm. A new kind of refusal, a fourth class the base permits, is
+a change a caller sees too: it breaks a switch over the base with no `default`. Refusals are not meant to be
+serialized; no serialized form is kept between versions.
+Two `IRegex` are equal when their patterns are equal and they judge categories by the same source, whatever options each
+was parsed with, so a parsed pattern serves as a cache key; every pattern parsed without a source shares one.
+
+## The length of a pattern
+
+| What is parsed | Greatest length by default | Upper bound |
+|----------------|---------------------------:|------------:|
+| A pattern      |                      1,024 |       8,192 |
+
+The bound is this library's, and not RFC 9485's, which gives a pattern no greatest length. It protects a program that
+takes patterns from elsewhere and sets no bound of its own. A length is the pattern's in code points, whatever the
+language of the port, so that every port refuses the same patterns: every character is one, however many UTF-16 units
+or bytes of UTF-8 it takes, and a lone surrogate is one. A caller who needs longer patterns makes a parser that admits
+them, once, and parses any number with it:
+
+```java
+IRegexParser parser = IRegex.parser().maxLength(4_096).build();
+IRegex skus = parser.parse(longPattern);      // up to 4,096 code points
+```
+
+- `maxLength` is from 1 to 8,192, and `minLength`, 0 by default, from 0 to the `maxLength`. `build()` throws
+  `IllegalArgumentException` for any other. `generalCategory` is the [source of categories](#supplying-the-categories).
+- **A pattern of a refused length is not malformed**, so its refusal is another exception. `IRegexConstraintException`
+  names the option that refused it, `MIN_LENGTH` or `MAX_LENGTH`, gives the bound it was held to, and has no position.
+  It and `IRegexSyntaxException` both extend `IRegexParserException`, and neither extends the other:
+
+  ```java
+  try {
+      IRegex.parse("a".repeat(1_025));
+  } catch (IRegexConstraintException e) {
+      e.constraint();    // MAX_LENGTH
+      e.bound();         // 1024
+      e.description();   // pattern is longer than the maximum length of 1024 in code points
+  }
+  ```
+- **The length is judged first**, and then the grammar and [the limits](#the-limits). No option raises those.
+- **Judging the length reads little of the pattern.** A pattern of at most n UTF-16 units holds at most n code points,
+  and one of more than 2n at least n + 1, so a bound of n code points is answered from the pattern's length alone for
+  either. Only a pattern between is counted, by `String.codePointCount`, which reads at most 2n units.
+- **A pattern past 8,192 is not read by this library**, and no value lifts the bound. It takes a parser of one's own.
+- An input to `matches` has no greatest length.
+
+## The limits
+
+Three bounds no option moves are this library's limits. A pattern past one may be an I-Regexp, and another reader may
+read it; this one refuses it at `parse` with an `IRegexLimitException`, whose `limit()` names the limit and whose
+`bound()` gives its figure. Its `position()` is where the pattern passes it, and its message is its description and
+the position, as a syntax error's is.
+
+| `limit()`   | What it counts                                         | `bound()`     | `description()`                                 | `position()`                               |
+|-------------|--------------------------------------------------------|--------------:|-------------------------------------------------|--------------------------------------------|
+| `EXPANSION` | the instructions of the automaton the pattern expands to | 200,000     | `pattern expands to too many states to compile` | the construct whose expansion passes it     |
+| `NESTING`   | the groups open at once                                | 1,000         | `groups are nested too deeply`                  | the `(` that passes it                     |
+| `QUANTITY`  | a quantifier's count, either of its two                | 2,147,483,647 | `quantifier is too large`                       | the `{` of the quantifier                  |
+
+A quantifier whose bounds are out of order, `a{2,1}`, is a syntax error and no limit: no reader admits it.
 
 ## Conformance to RFC 9485
 
@@ -202,23 +273,24 @@ point and the answer.
 
 - **Parse once, match many.** `IRegex.parse` validates the pattern and compiles it to an automaton that every
   `matches` reuses. An `IRegex` is immutable and may be shared between threads.
-- **Errors are unchecked, and come only from `parse`.** `IRegexSyntaxException` extends `RuntimeException`, and
-  `matches` never throws it. `position()` is the index, counted in code points from 0, of the first code point of
-  the construct refused: the `\` of an escape, the `[` of a class, the `(` of a group, the first character of a
-  class range, the quantifier of a piece. A construct cut short by the end of the pattern is reported at its start.
-  `description()` is the reason alone; `getMessage()` adds the position and the pattern.
-- **A refusal's message can be logged whatever the pattern.** `getMessage()` shows a pattern longer than 64 code
-  points as the 64 around the position refused, each end cut off marked `...`, and shows a control character
-  (U+0000 to U+001F, U+007F to U+009F), U+2028, U+2029, a bidirectional control (U+061C, U+200E, U+200F, U+202A to
-  U+202E, U+2066 to U+2069) or a lone surrogate as `\uXXXX`, in the pattern and in the description alike, so a
-  pattern cannot break, forge or reorder a line of a log. `pattern()` is the pattern exactly as passed:
+- **Errors are unchecked, and come only from `parse`.** Every refusal is an `IRegexParserException`, an
+  `IllegalArgumentException`, and `matches` throws none of them. `position()` is the index, counted in code points from
+  0, of the first code point of the construct refused: the `\` of an escape, the `[` of a class, the `(` of a group,
+  the first character of a class range, the quantifier of a piece. A construct cut short by the end of the pattern is
+  reported at its start. `description()` is the reason alone; `getMessage()` adds the position.
+- **A refusal holds nothing of the pattern, and is safe to log.** Its message states the kind of fault and the
+  position, or, for a pattern refused for its length, the bound; no description names a character of the pattern, and
+  no refusal has a cause or an accessor that returns the pattern. A caller that shows the pattern beside the
+  refusal quotes it itself, with ltr8-unicode-units' `io.ltr8.unicode.units.Quote`, which escapes what could break,
+  forge, hide in or reorder a line of a log:
 
   ```java
+  String pattern = "ok\n\\d";
   try {
-      IRegex.parse("ok\n\\d");
+      IRegex.parse(pattern);
   } catch (IRegexSyntaxException e) {
-      e.getMessage();    // '\d' is not a valid I-Regexp escape (at position 3 in "ok\u000A\d")
-      e.pattern();       // "ok\n\\d", its line feed included
+      e.getMessage();                              // invalid I-Regexp escape (at position 3)
+      e.getMessage() + " in " + Quote.of(pattern); // ... in "ok\u000A\u005Cd", if the caller shows it
   }
   ```
 - **A pattern that expands too far is refused at parse.** A bounded quantifier is compiled by repeating its atom,
@@ -226,7 +298,8 @@ point and the answer.
   implementation to limit bounded quantifiers. A character, `.`, a class or a category escape is one instruction, so
   `a{199999}` is the longest run of one character, and `a{200000}`, `a{0,1000000}` and `(a{1000}){1000}` are
   refused ("pattern expands to too many states to compile") at the quantifier whose repetition crosses the limit.
-  The limit is fixed. A quantity above `Integer.MAX_VALUE` is refused too.
+  The limit is fixed, and a refusal for it an `IRegexLimitException` (see [The limits](#the-limits)). A quantity above
+  `Integer.MAX_VALUE` is refused too.
 - **A pattern that nests too deeply is refused at parse.** Groups nest at most 1,000 deep; a deeper pattern is
   refused ("groups are nested too deeply") at the `(` that passes the limit. The limit is fixed. Neither `parse` nor
   `matches` takes more of the thread's stack for a longer or more deeply nested pattern.
@@ -247,25 +320,49 @@ point and the answer.
 ## Building
 
 ```
+scripts/fetch-suite.sh           # fetches the project's conformance suite, which the tests read
 ./gradlew build                  # compiles, generates the Javadoc and runs the tests
-./gradlew publishToMavenLocal    # installs io.ltr8:ltr8-iregex:1.0.1-SNAPSHOT in ~/.m2
+./gradlew publishToMavenLocal    # installs io.ltr8:ltr8-iregex:1.1.0 in ~/.m2
 ```
 
 The build compiles for Java 21 on whichever JDK runs it, 21 or later, and the tests run on that JDK. To test on
 another, run the build with `JAVA_HOME` set to it.
+
+The tests include the project's conformance suite, which `scripts/fetch-suite.sh` copies into `.suite/` at the hub
+commit the file `SUITE_PIN` names: from a clone of the hub beside this repository, `../ltr8-iregex`, when it holds that
+commit, and otherwise from GitHub. Without it the tests fail, saying to run the script.
+
+## Issues and contributions
+
+This library is the Java port of the ltr8-iregex project, whose hub is
+[ltr8-io/ltr8-iregex](https://github.com/ltr8-io/ltr8-iregex). Every port refuses and matches alike, as RFC 9485 and the
+project's conformance suite say, and no port is the reference for another. The ports agree on a version's `MAJOR.MINOR`,
+which means the same behaviour in each, and the patch is each port's own: a fix to that port alone, which changes no
+verdict the suite asks for and moves no other port's number. The hub keeps the project's conformance suite, cases of
+patterns, inputs and verdicts that every port must answer as stated, and this library passes every case of it at the hub
+commit its file `SUITE_PIN` names. The suite at version `MAJOR.MINOR` is the hub at the tag `vMAJOR.MINOR.0`. The
+project's documentation is published at https://ltr8.io.
+
+A problem with this library is reported at the hub's [issues](https://github.com/ltr8-io/ltr8-iregex/issues). Pull
+requests are not accepted here: the ports must stay in conformance, so a change is made by the project across every
+port at once, from an issue at the hub, which a pull request to one port cannot do. The hub's
+[CONTRIBUTING.md](https://github.com/ltr8-io/ltr8-iregex/blob/main/CONTRIBUTING.md) gives the policy in full.
 
 ## Origin
 
 ltr8-iregex was written for [TSON](https://tson.io) (Typed Schema Object Notation), whose schemas constrain text with
 I-Regexp patterns. It was developed as the module `ltr8-regex` of TSON's Java implementation,
 [litterat/ltr8-io-tson-java](https://github.com/litterat/ltr8-io-tson-java), and moved here with its history because
-it knows nothing of TSON and is useful without it.
+it knows nothing of TSON and is useful without it. It was the first of the project's ports, and the others were first
+written beside it.
 
 ## Licence
 
-Apache License 2.0; see [LICENSE](https://github.com/ltr8-io/ltr8-iregex-java/blob/main/LICENSE).
+Copyright (c) 2026, [Litterat Pty Ltd](https://litterat.io).
 
-The grammar is [RFC 9485](https://www.rfc-editor.org/rfc/rfc9485)'s, and the comments of `IRegexParser` quote ABNF
+Apache License 2.0; see [LICENSE](https://github.com/ltr8-io/ltr8-iregex-java/blob/v1.1.0/LICENSE).
+
+The grammar is [RFC 9485](https://www.rfc-editor.org/rfc/rfc9485)'s, and the comments of `PatternReader` quote ABNF
 productions from its section 3. Those productions carry the RFC's own terms:
 
 > Copyright (c) 2023 IETF Trust and the persons identified as authors of the code. All rights reserved.
@@ -274,5 +371,5 @@ productions from its section 3. Those productions carry the RFC's own terms:
 > subject to the license terms contained in, the Revised BSD License set forth in Section 4.c of the IETF Trust's
 > Legal Provisions Relating to IETF Documents (https://trustee.ietf.org/license-info).
 
-[NOTICE](https://github.com/ltr8-io/ltr8-iregex-java/blob/main/NOTICE) holds that notice, and each jar the build makes carries it and the licence as `META-INF/NOTICE` and
+[NOTICE](https://github.com/ltr8-io/ltr8-iregex-java/blob/v1.1.0/NOTICE) holds that notice, and each jar the build makes carries it and the licence as `META-INF/NOTICE` and
 `META-INF/LICENSE`.

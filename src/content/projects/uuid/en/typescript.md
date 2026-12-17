@@ -3,7 +3,7 @@ title: "@ltr8/uuid"
 description: "@ltr8/uuid is a TypeScript library for UUIDs, the Universally Unique Identifiers of RFC 9562: values of 128 bits, written as 32 hexadecimal digits in five groups, whose version says how they were made."
 source:
   repository: ltr8-uuid-typescript
-  ref: "d634b61"
+  ref: "v1.0.0"
   path: README.md
 ---
 
@@ -15,7 +15,11 @@ It is the TypeScript port of the ltr8-uuid project, one library in several langu
 is [ltr8-io/ltr8-uuid](https://github.com/ltr8-io/ltr8-uuid). The documentation of the ltr8
 libraries is published at https://ltr8.io.
 
-Nothing is released yet.
+The current release is 1.0.0, on npm:
+
+```sh
+npm install @ltr8/uuid
+```
 
 ## Use
 
@@ -84,14 +88,43 @@ UTF-16 units of a string and octets of a `Uint8Array`:
 | `SEPARATOR` | a character other than a hyphen, where one belongs          | that character                             |
 | `LENGTH`    | the form is kept so far as it goes, and is not 36 long      | where the text ends, or the 37th character |
 
+A minor version may add a reason; a caller that matches every reason keeps a default case.
+
 A UUID that a parser's options refuse is a `UuidConstraintError`, a `RangeError`, with the
-`constraint` and the UUID. `uuidRefusal`, and a parser's `refusal`, answer the same as frozen data
-and make no error; `tryParseUuid` and `isValidUuid` throw nothing, whatever they are given.
+`constraint`, the option that refused it. A minor version may add a constraint; a caller that
+matches every constraint keeps a default case. `uuidRefusal`, and a parser's `refusal`, answer the
+same as frozen data and make no error; `tryParseUuid` and `isValidUuid` throw nothing, whatever
+they are given.
+
+Either is a `UuidParserError`, the type `UuidSyntaxError | UuidConstraintError`, and
+`isUuidParserError(e)` tells one from anything else thrown, such as the `RangeError` of options no
+parser can be made with. `instanceof` narrows over the union. A minor version may add a kind of
+refusal, as it may a reason, so a caller that matches every kind keeps a default case.
+
+```ts
+try {
+  parser.parse(text);
+} catch (e) {
+  if (!isUuidParserError(e)) throw e;
+  if (e instanceof UuidSyntaxError) {
+    e.reason; // 'LENGTH', 'SEPARATOR' or 'DIGIT'
+  } else if (e instanceof UuidConstraintError) {
+    e.constraint; // 'VARIANTS' or 'VERSIONS'
+  }
+}
+```
+
+A refusal holds nothing of the input, and is safe to log. Its message states the reason, the index
+and, for `LENGTH`, the length found, or the option that refused; no message, field or cause holds a
+character or an octet of the text, nor the UUID a constraint refused, its variant or its version. A
+caller that shows its text quotes it itself, with `@ltr8/unicode-units`' `quote`, and one that
+wants the UUID a constraint refused reads it with `parseUuid`.
 
 ## Requirements
 
 - Node 24 or later, or a current browser. The library uses no Node built-in and no DOM API.
-- No dependencies.
+- One dependency, `@ltr8/unicode-units`, of the same family, which counts a text in code points.
+  Nothing outside the family.
 - ESM and CommonJS builds, with type declarations for each. `uuidToBytes` returns
   `Uint8Array<ArrayBuffer>`, which the declarations need TypeScript 5.7 or later for.
 
@@ -111,8 +144,9 @@ npm run smoke            # packs, installs into a throwaway project, imports it 
 
 ## Issues and contributions
 
-Every port of the project answers the same questions, and the same version number means the same
-answers in each, but for the
+Every port of the project answers the same questions. The ports agree on `MAJOR.MINOR`, and the
+patch is each port's own: every port at one `MAJOR.MINOR` has the same surface and gives the same
+answers, but for the
 [differences the hub lists](https://github.com/ltr8-io/ltr8-uuid/blob/main/docs/differences.md).
 
 A problem with this library, or with the project, is reported at the hub's
@@ -131,4 +165,4 @@ include UUIDs. It knows nothing of TSON and is useful without it.
 
 Copyright (c) 2026, [Litterat Pty Ltd](https://litterat.io).
 
-Apache License 2.0; see [LICENSE](https://github.com/ltr8-io/ltr8-uuid-typescript/blob/main/LICENSE).
+Apache License 2.0; see [LICENSE](https://github.com/ltr8-io/ltr8-uuid-typescript/blob/v1.0.0/LICENSE).

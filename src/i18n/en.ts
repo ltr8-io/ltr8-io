@@ -26,7 +26,7 @@ const en = {
   'home.hero.line1': 'Open standards,',
   'home.hero.line2': 'to the letter.',
   'home.hero.body':
-    'ltr8.io is home to the libraries written for <a href="https://tson.io" class="text-teal-700 hover:underline">TSON</a> and published on their own, because each is useful without it. Every library implements published standards, says precisely what it covers and refuses the rest, and depends on nothing outside the family. Each is written in Java, TypeScript, Python, Go and Rust, or is to be, and its ports are compared to answer alike.',
+    'ltr8.io is home to the libraries written for <a href="https://tson.io" class="text-teal-700 hover:underline">TSON</a> and published on their own, because each is useful without it. Every library implements published standards, says precisely what it covers and refuses the rest, and depends on nothing outside the family. Each is written in Java, TypeScript, Python, Go and Rust, and its ports are compared to answer alike.',
   'home.glance.heading': 'At a glance',
   'home.glance.libraries': 'libraries',
   'home.glance.languages': 'languages',
@@ -39,9 +39,12 @@ const en = {
   'home.matrix.body':
     'A row is a library and a column is a programming language. A version links to that implementation’s documentation.',
   'home.matrix.library': 'Library',
+  'home.matrix.versions':
+    'A library’s ports share its major and minor version. Each is released in every port together, and every port passes the hub’s tests at that version. A patch is one port’s own: it fixes that port alone and changes no answer, so the last number can differ from port to port.',
   'home.matrix.upcoming': 'moving here',
 
   'home.projects.more': 'About the library →',
+  'home.samples.label': 'Language',
 
   'home.standards.eyebrow': 'Standards',
   'home.standards.heading': 'What the libraries implement',
@@ -76,7 +79,7 @@ const en = {
   'home.origin.eyebrow': 'Origin',
   'home.origin.heading': 'Written for <span class="text-teal-400">TSON</span>',
   'home.origin.body':
-    '<a href="https://tson.io" class="text-teal-400 underline">TSON</a> (Typed Schema Object Notation) is a schema and data format. Its schemas constrain text with I-Regexp patterns, its names are Unicode identifiers checked for look-alikes, and its typed values, from UUIDs and dates to media types, URIs and exact numbers, are read by seven more libraries. A tenth, ltr8-unicode-units, is to count text in Unicode’s units for all the others. All ten began inside its implementations and moved into repositories of their own, because they know nothing of TSON. TSON’s own implementations will be published here when the specification is ready.',
+    '<a href="https://tson.io" class="text-teal-400 underline">TSON</a> (Typed Schema Object Notation) is a schema and data format. Its schemas constrain text with I-Regexp patterns, its names are Unicode identifiers checked for look-alikes, and its typed values, from UUIDs and dates to media types, URIs and exact numbers, are read by seven more libraries. A tenth, ltr8-unicode-units, counts text in Unicode’s units, and most of the others count text by it. All ten began inside its implementations and moved into repositories of their own, because they know nothing of TSON. TSON’s own implementations will be published here when the specification is ready.',
 
   'project.implementations': 'Implementations',
   'project.standards': 'Implements',

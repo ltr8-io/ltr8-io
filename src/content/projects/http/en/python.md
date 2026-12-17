@@ -3,7 +3,7 @@ title: "ltr8-http-python"
 description: "ltr8-http reads the media type of an HTTP field, as RFC 9110 section 8.3.1 writes it, with the names of RFC 6838 section 4.2 and the structured syntax suffixes of RFC 6839. It reads a text strictly, says why and where it refuses one, and writes a media type as one canonical text. It reads no other field: a quality value, a list of media ranges and the rest of an Accept field are not here."
 source:
   repository: ltr8-http-python
-  ref: "43a5beb"
+  ref: "v1.0.0"
   path: README.md
 ---
 
@@ -25,13 +25,14 @@ https://ltr8.io.
 ## Requirements
 
 - Python 3.11 or later.
-- No dependencies: the library imports nothing outside the standard library.
+- One dependency, [ltr8-unicode-units](https://github.com/ltr8-io/ltr8-unicode-units-python), 1.0
+  and below 2, which counts a text's code points against a limit. It has none of its own.
 - Typed: the package carries `py.typed`, and its own types pass `mypy --strict`.
 
-Nothing is released yet, so there is no package to install. It is imported as `ltr8.http`, and
-`ltr8` is a namespace package that other ltr8 libraries share. Import its names from `ltr8.http`,
-as `from ltr8.http import MediaType`: `from ltr8 import http` names a module of the same name as the
-standard library's.
+Install it with `pip install ltr8-http`. It is imported as `ltr8.http`, and `ltr8` is a namespace
+package that other ltr8 libraries share. Import its names from `ltr8.http`, as `from ltr8.http
+import MediaType`: `from ltr8 import http` names a module of the same name as the standard
+library's.
 
 ## A first look
 
@@ -106,10 +107,10 @@ MediaType.parse(field, 14, 24)  # MediaType.parse('text/plain')
 | `MediaType.parse`, `try_parse`, `is_valid` | The reads, with the default maximum length. `try_parse` answers `None` where `parse` raises, and `is_valid` whether |
 | `MediaTypeParser` | A read made with options: `max_length`, `min_length`, `allow_parameters`, `types`, `suffixes`. `parse`, `try_parse` and `is_valid` as the value's, and `violation(media_type)` |
 | `is_media_type_name` | Whether a text is RFC 6838's `restricted-name`, as a type, a subtype or a suffix is |
-| `MediaTypeError` | A `ValueError`, and the base of the two refusals of a text |
+| `MediaTypeParserError` | A `ValueError`, and the base of the two refusals of a text |
 | `MediaTypeSyntaxError` | The text is no media type: `reason`, a `Reason`, and `index` |
-| `MediaTypeConstraintError` | The length of the text or the media type read breaks an option: `constraint`, a `Constraint` |
-| `Reason`, `Constraint` | The types of the strings they carry, for a caller to annotate |
+| `MediaTypeConstraintError` | The length of the text or the media type read breaks an option: `constraint`, a `Constraint`, and `bound`, the figure a length was held to, or `None` |
+| `Reason`, `Constraint` | The types of the strings they carry, for a caller to annotate. A minor version may add a reason or a constraint; a caller that matches every one keeps a default arm |
 
 The text of every read, and the one argument of `parameter`, `violation` and `is_media_type_name`,
 is by place alone, so that its name is no promise. Every option is by keyword.
@@ -127,8 +128,9 @@ state.
 
 ## The limits
 
-A text is held to a length before any character of it is read, in octets of its UTF-8: a lone
-surrogate, which UTF-8 does not encode, counts 3.
+A text is held to a length before any character of it is read, in code points, whatever the
+octets of each: a character of ASCII, a lone surrogate and a character beyond U+FFFF each count one.
+The figures are the library's own, and not the standard's: no RFC states a length for a media type.
 
 | What is read | Default maximum | Upper bound |
 |---|---:|---:|
@@ -136,9 +138,11 @@ surrogate, which UTF-8 does not encode, counts 3.
 
 A `MediaTypeParser` raises the maximum with `max_length`, to the upper bound and no further. The
 default admits the usual text, and a larger one is a caller's explicit choice. A text beyond the
-upper bound is for a parser of one's own. `min_length` is the least, 0 where it is not set. A text
-of a length the options refuse is refused for that, whatever else is wrong with it, with a
-`MediaTypeConstraintError` that names the option:
+upper bound is for a parser of one's own, and the library does not read one. `min_length` is the
+least, 0 where it is not set. A text of a length the options refuse is refused for that, whatever
+else is wrong with it, with a `MediaTypeConstraintError` that names the option. Its message says
+`code points` and gives the limit, and a text that is malformed raises a `MediaTypeSyntaxError`
+instead:
 
 ```python
 try:
@@ -147,11 +151,12 @@ except MediaTypeConstraintError as error:
     error.constraint  # 'MAX_LENGTH'
 ```
 
-The length is of the text as it is written, whitespace and quoting with it. `a/` and U+00E9 are of 4
-octets, and a part of a larger text is held to its own length. The options are refused, with a
-`ValueError`, where `max_length` is 0 or above 8,192, where `min_length` is below 0 or above the
-maximum, set or by default, and where `types` or `suffixes` is empty or names what is no
-`restricted-name`. A `bool` is no length: it is a `TypeError`.
+The length is of the text as it is written, whitespace and quoting with it. `a/` and U+00E9 are of 3
+code points, and a part of a larger text is held to its own length. The options are refused, with a
+`ValueError`, where `max_length` is 0, below 0 or above 8,192, where `min_length` is below 0 or
+above the maximum, set or by default, where `types` or `suffixes` is empty or names what is no
+`restricted-name`, and where a name of `suffixes` holds a `+`. A `bool` is no length: it is a
+`TypeError`.
 
 ## What a read costs
 
@@ -210,8 +215,8 @@ A refusal holds nothing of the text.
 - **A repeated name is found by a dictionary of the names folded**, so that it costs no more than
   the length of the text, whatever order the names are in.
 - **A text over the limit is not looked at.** A refusal for the length of a text of 100 million
-  characters takes a microsecond and holds no copy of it. `str.isascii` is answered at once, and a
-  text beyond ASCII is encoded once, within the limit, to be counted.
+  characters takes a microsecond and holds no copy of it. A text is counted in code points, which a
+  `str` has no need to encode or to copy to tell.
 - **A part of a larger text is not copied.** What stands around it is neither read nor held. A
   media type read from it holds no more than its own parts, a few hundred octets for a short one.
 
@@ -304,8 +309,9 @@ limit is refused without a look at it.
 ## Issues and contributions
 
 This library is the Python port of the ltr8-http project, whose hub is
-[ltr8-io/ltr8-http](https://github.com/ltr8-io/ltr8-http). The same version number means the same
-behaviour in each port. The project's documentation is published at https://ltr8.io.
+[ltr8-io/ltr8-http](https://github.com/ltr8-io/ltr8-http). Every port at the same `MAJOR.MINOR` has
+the same surface and gives the same answers; the patch is each port's own. The project's
+documentation is published at https://ltr8.io.
 
 A problem with this library is reported at the hub's
 [issues](https://github.com/ltr8-io/ltr8-http/issues). Pull requests are not accepted here: the

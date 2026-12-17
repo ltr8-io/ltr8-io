@@ -3,7 +3,7 @@ title: "ltr8-unicode-units"
 description: "ltr8-unicode-units is what a parser needs to know about a text before it reads a format in it: how long the text is in code points, UTF-8 octets or UTF-16 units, whether it is within a bound, whether octets are UTF-8 (and if not, why and where), where a code point's index falls in UTF-16 units or octets and back, how to step through a text a code point at a time, a code point's U+ name, and how a caller quotes a text in a message of its own. It works over UTF-16 (CharSequence) and UTF-8 (byte[], ByteBuffer) alike, and it is built for the other ltr8 libraries to build on."
 source:
   repository: ltr8-unicode-units-java
-  ref: "v1.0.0"
+  ref: "v1.0.0-4-g409a34a"
   path: README.md
 ---
 
@@ -16,7 +16,7 @@ libraries to build on.
 
 It is the Java port of the ltr8-unicode-units project, one library in several languages, whose hub is
 [ltr8-io/ltr8-unicode-units](https://github.com/ltr8-io/ltr8-unicode-units). The documentation of the ltr8 libraries
-is published at https://ltr8.io. Nothing is released.
+is published at https://ltr8.io. The current release is 1.0.0.
 
 ## Requirements
 
@@ -24,7 +24,19 @@ is published at https://ltr8.io. Nothing is released.
 - JPMS module `io.ltr8.unicode.units`, exporting `io.ltr8.unicode.units`.
 - No dependencies.
 
-The coordinates are `io.ltr8:ltr8-unicode-units`.
+The coordinates are `io.ltr8:ltr8-unicode-units:1.0.0`, on Maven Central:
+
+```kotlin
+implementation("io.ltr8:ltr8-unicode-units:1.0.0")
+```
+
+```xml
+<dependency>
+    <groupId>io.ltr8</groupId>
+    <artifactId>ltr8-unicode-units</artifactId>
+    <version>1.0.0</version>
+</dependency>
+```
 
 ## Why not the JDK
 
@@ -310,7 +322,7 @@ The JDK's `Character` calls were measured over a `StringBuilder` reached by ever
 ```
 scripts/fetch-suite.sh           # fetches the project's conformance suite, which the tests read
 ./gradlew build                  # compiles, generates the Javadoc and runs the tests
-./gradlew publishToMavenLocal    # installs io.ltr8:ltr8-unicode-units:1.0.0 in ~/.m2
+./gradlew publishToMavenLocal    # installs io.ltr8:ltr8-unicode-units:1.0.1-SNAPSHOT in ~/.m2
 ```
 
 The build compiles for Java 21 on whichever JDK runs it, 21 or later, and the tests run on that JDK. To test on
@@ -345,4 +357,4 @@ code points and UTF-8 octets. It knows nothing of TSON and is useful without it.
 
 Copyright (c) 2026, [Litterat Pty Ltd](https://litterat.io).
 
-Apache License 2.0; see [LICENSE](https://github.com/ltr8-io/ltr8-unicode-units-java/blob/v1.0.0/LICENSE).
+Apache License 2.0; see [LICENSE](https://github.com/ltr8-io/ltr8-unicode-units-java/blob/main/LICENSE).
