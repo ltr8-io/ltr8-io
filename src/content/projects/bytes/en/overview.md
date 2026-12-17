@@ -38,7 +38,7 @@ extended hex alphabet of section 7, is not read.
 
 ## What every implementation does
 
-Each implementation keeps the same contract: the ports are compared by one conformance suite, and
+Each implementation keeps the same contract: the ports are held to one conformance suite, and
 answer alike, but for one difference that the hub lists.
 
 - **A text holds the encoding's alphabet and padding, and nothing else.** A space, a line break, a

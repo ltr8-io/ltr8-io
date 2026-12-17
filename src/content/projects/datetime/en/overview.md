@@ -4,7 +4,8 @@ tagline: Dates, times and spans, read by the strict form and written one way.
 summary: >-
   ltr8-datetime reads and writes the dates, times and date-times of RFC 3339, and the durations and
   periods cut from its Appendix A as XML Schema 1.1 Part 2 cuts them. It reads the strict form and
-  nothing wider, refuses the rest with a reason and a place, and keeps an offset as it was written.
+  nothing wider, refuses the rest with a reason and a place, and keeps a value's offset rather than
+  converting it to UTC.
 description: >-
   ltr8-datetime reads and writes RFC 3339 dates, times and date-times, and the durations and
   periods of XML Schema 1.1 Part 2, in Java, TypeScript, Python, Go and Rust: strict forms,
@@ -35,7 +36,7 @@ forms the standards do not.
 
 - **A calendar date**, `2026-01-31`: a year, a month and a day of the proleptic Gregorian calendar.
 - **A time of day with its offset**, `10:15:30.25+05:30`: the hour, minute, second and nanosecond,
-  the offset in minutes as it was written, and whether the offset was `-00:00`.
+  the offset in minutes, and whether it is the unknown offset.
 - **A date-time with its offset**: a date and a time, and the instant they name.
 - **A duration**, `PT1H30M`: a signed count of nanoseconds, up to 2^63 - 1 either side of zero.
 - **A period**, `P1Y6M`: a signed count of months, within 32 bits.

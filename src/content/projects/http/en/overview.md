@@ -69,8 +69,9 @@ read.
   no value, and whitespace that ends the text after no `;`.
 - **Every spelling of a media type is one value.** The type, the subtype and the parameters' names
   are in lower case, and so is the value of `charset`, which RFC 9110 section 8.3.2 makes
-  case-insensitive. A quoted value is read to the characters it stands for, and the parameters
-  stand in the order of their names. A media type is made only from a text.
+  case-insensitive. A quoted value is read to the characters it stands for, and the parameters stand
+  in the order of their names. Every media type is one a parse could give: the Java's
+  `MediaType.of`, which builds one from its parts, judges them as a parse would.
 - **A media type is written in one canonical text**: the type, `/`, the subtype, and for each
   parameter `;`, the name, `=` and the value, a token where it is a non-empty run of token
   characters and otherwise a quoted string with `"` and `\` escaped, with no whitespace. The RFCs

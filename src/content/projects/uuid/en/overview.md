@@ -44,7 +44,7 @@ source of randomness and no hashing.
 
 ## What every implementation does
 
-Each implementation keeps the same contract: the ports are compared by one conformance suite, and
+Each implementation keeps the same contract: the ports are held to one conformance suite, and
 answer alike.
 
 - **One text form is read, and every other is refused.** A UUID is exactly 36 characters: groups

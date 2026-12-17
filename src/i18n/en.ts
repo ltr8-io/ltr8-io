@@ -26,7 +26,7 @@ const en = {
   'home.hero.line1': 'Open standards,',
   'home.hero.line2': 'to the letter.',
   'home.hero.body':
-    'ltr8.io is home to the libraries written for <a href="https://tson.io" class="text-teal-700 hover:underline">TSON</a> and published on their own, because each is useful without it. Every library implements published standards, says precisely what it covers and refuses the rest, and depends on nothing outside the family. Each is written in Java, TypeScript, Python, Go and Rust, and its ports are compared to answer alike.',
+    'ltr8.io is home to the libraries written for <a href="https://tson.io" class="text-teal-700 hover:underline">TSON</a> and published on their own, because each is useful without it. Every library implements published standards, says precisely what it covers and refuses the rest, and depends on nothing outside the family. Each is written in Java, TypeScript, Python, Go and Rust, and its ports are held to the same tests.',
   'home.glance.heading': 'At a glance',
   'home.glance.libraries': 'libraries',
   'home.glance.languages': 'languages',
@@ -68,7 +68,7 @@ const en = {
     },
     {
       title: 'One behaviour across ports',
-      body: 'The ports of a library are held to one conformance suite, kept in the project’s hub, and compared with each other. Where a language forces a difference, the documentation names it.',
+      body: 'The ports of a library are held to one conformance suite, kept in the project’s hub, which states the answer to every case. Where a language forces a difference, the documentation names it.',
     },
   ],
 
