@@ -42,7 +42,8 @@ const impl = implementationOf(project, language.slug)!;
 const doc = await docFor(project.slug, language.slug, locale);
 const entry = doc?.entry;
 const fallback = doc?.fallback ?? false;
-const projectTitle = (await overviewFor(project.slug, locale)).entry.data.title;
+const overview = (await overviewFor(project.slug, locale)).entry.data;
+const projectTitle = overview.title;
 const rendered = entry ? await render(entry) : undefined;
 const Content = rendered?.Content;
 const sections = (rendered?.headings ?? []).filter((h) => h.depth === 2);
@@ -50,6 +51,7 @@ const sections = (rendered?.headings ?? []).filter((h) => h.depth === 2);
 const title = strings['impl.title'](projectTitle, language.name);
 const path = implementationPath(project, language.slug);
 const registry = registryUrl(impl);
+const description = entry?.data.description ?? strings['impl.description'](impl.package, language.name);
 const translations = entry ? await translationsOf(project.slug, language.slug) : undefined;
 const withDocs = await documented();
 const siblings = project.implementations.filter(
@@ -59,14 +61,30 @@ const metaLink = 'hover:text-gray-900';
 ---
 
 <Layout
-  title={title}
-  description={entry?.data.description ?? strings['impl.description'](impl.package, language.name)}
+  title={strings['impl.pageTitle'](overview.searchTitle, language.name, impl.package)}
+  named
+  description={description}
   type="article"
   locale={locale}
   path={path}
   fallback={fallback}
   translations={translations}
   noindex={!entry}
+  breadcrumbs={[
+    { name: strings['nav.projects'], path: '/' },
+    { name: projectTitle, path: projectPath(project) },
+    { name: language.name, path },
+  ]}
+  modified={impl.released}
+  software={entry && {
+    name: impl.package,
+    language: language.name,
+    requires: impl.requires,
+    version: impl.version,
+    repository: impl.repository,
+    registry,
+    license: project.license,
+  }}
 >
   <div class="max-w-5xl mx-auto px-6 py-10 lg:grid lg:grid-cols-[minmax(0,1fr)_13rem] lg:gap-12">
     <div class="min-w-0">

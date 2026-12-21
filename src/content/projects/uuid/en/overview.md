@@ -1,5 +1,6 @@
 ---
 title: UUIDs
+searchTitle: UUID parsing (RFC 9562)
 tagline: One text form, read strictly, and what a UUID's bits mean.
 summary: >-
   ltr8-uuid reads, writes and inspects UUIDs, the identifiers of RFC 9562. It reads the RFC's one

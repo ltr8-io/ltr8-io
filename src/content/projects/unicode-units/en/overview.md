@@ -1,5 +1,6 @@
 ---
 title: Unicode Units
+searchTitle: UTF-8 validation and code point counting
 tagline: Text counted, judged and quoted in Unicode's units.
 summary: >-
   ltr8-unicode-units measures text in Unicode's units: code points, UTF-8 octets and UTF-16 units.

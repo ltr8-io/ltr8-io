@@ -31,7 +31,7 @@ const to = (path: string) => localePath(locale, path);
 
 const project = projectBySlug(Astro.params.project);
 const { entry, fallback } = await overviewFor(project.slug, locale);
-const { title, tagline, description } = entry.data;
+const { title, searchTitle, tagline, description } = entry.data;
 const { Content } = await render(entry);
 const withDocs = await documented();
 const translations = await translationsOf(project.slug, 'overview');
@@ -55,7 +55,19 @@ const chipClass = 'inline-block font-mono text-xs font-semibold rounded-full px-
 const linkClass = 'font-mono text-sm font-semibold text-teal-700 hover:underline';
 ---
 
-<Layout title={title} description={description} locale={locale} path={projectPath(project)} fallback={fallback} translations={translations}>
+<Layout
+  title={strings['project.pageTitle'](searchTitle, project.name)}
+  named
+  description={description}
+  locale={locale}
+  path={projectPath(project)}
+  fallback={fallback}
+  translations={translations}
+  breadcrumbs={[
+    { name: strings['nav.projects'], path: '/' },
+    { name: title, path: projectPath(project) },
+  ]}
+>
   {goImport && (
     <Fragment slot="head">
       <meta name="go-import" content={`${goImport.module} git ${goImport.repository}`} />

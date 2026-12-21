@@ -1,5 +1,6 @@
 ---
 title: Dates and Times
+searchTitle: RFC 3339 dates, times and durations
 tagline: Dates, times and spans, read by the strict form and written one way.
 summary: >-
   ltr8-datetime reads and writes the dates, times and date-times of RFC 3339, and the durations and

@@ -95,8 +95,11 @@ const en = {
   'project.repository': 'Source',
   'project.registry': (registry: string) => `On ${registry}`,
   'project.install': 'Install',
+  // A page's <title>, as a search result shows it: what the library is for, then its name.
+  'project.pageTitle': (subject: string, name: string) => `${subject}: ${name}`,
 
   'impl.title': (project: string, language: string) => `${project} for ${language}`,
+  'impl.pageTitle': (subject: string, language: string, pkg: string) => `${subject} for ${language}: ${pkg}`,
   'impl.description': (name: string, language: string) => `Documentation for ${name}, the ${language} implementation.`,
   'impl.also': 'Also in',
   'impl.raw': 'view raw ↗',

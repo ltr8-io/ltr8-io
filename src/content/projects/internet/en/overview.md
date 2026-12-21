@@ -1,5 +1,6 @@
 ---
 title: Network Identifiers
+searchTitle: URI, IP, IDNA and email address parsing
 tagline: Addresses, host names, URIs and mailboxes, each read by its own RFC.
 summary: >-
   ltr8-internet reads the text forms of network identifiers, each to its standard: URI and IRI

@@ -147,7 +147,8 @@ add it to `LANGUAGES` with its package registry, its install lines and its Shiki
 the README once it has one. Add its column to the overview's "where the implementations differ".
 
 **A new project.** Add it to `PROJECTS`, write `src/content/projects/{slug}/en/overview.md`
-(`title`, `tagline`, `summary`, `description`), and sync each README.
+(`title`, `searchTitle`, `tagline`, `summary`, `description`), sync each README, and add its row to
+the share card.
 
 **A new human language.** Add the locale to `LOCALES` in `src/i18n/index.ts` with a dictionary
 `src/i18n/{code}.ts` of whichever strings are translated, and translate documents into
@@ -156,6 +157,27 @@ silently, a document with a notice, a canonical URL pointing at the English page
 the sitemap. No page file changes: every page is under `src/pages/[...locale]/` and is generated
 once per locale. In a page, build every internal link with `localePath(locale, …)` and take every
 visible string from `ui(locale)`.
+
+## What a search result shows
+
+A page's heading is in the site's words and its `<title>` in a searcher's. An overview's
+`searchTitle` is the phrase someone types, with the standard where one names the library:
+"I-Regexp (RFC 9485)", "UUID parsing (RFC 9562)". The project's page is titled
+`{searchTitle}: {name}` and an implementation's `{searchTitle} for {language}: {package}`, neither
+with " — ltr8.io" after it, since the package's name says ltr8 already. Keep a `searchTitle` under
+about forty characters, so that the language still shows where a result is cut short.
+
+`src/components/SEO.astro` writes the rest of the head. An implementation's page states its
+library as `SoftwareSourceCode` from the registry, and every page beneath the home page states its
+breadcrumbs. A page's date, in the sitemap's `lastmod` and an implementation's `dateModified`, is
+the day of the newest release it shows: an overview edited since then is newer than its date says.
+
+Every page shares one card, `public/images/og/home.png`, which lists the libraries and what each
+implements. Edit `home.svg` beside it and render it again at 1200×630:
+
+```
+node -e "require('sharp')('public/images/og/home.svg').resize(1200, 630).png().toFile('public/images/og/home.png')"
+```
 
 ## Machine-readable surfaces
 

@@ -1,5 +1,6 @@
 ---
 title: Numbers
+searchTitle: JSON number and hex float parsing
 tagline: A number's text, read in full to its form as written and its exact value.
 summary: >-
   ltr8-number reads a number's text in full, against a grammar the caller sets, and gives the

@@ -13,6 +13,12 @@ import { glob } from 'astro/loaders';
 const overviewSchema = z.object({
   /** The project's title, in this locale. */
   title: z.string(),
+  /**
+   * What a search result calls it: the words and the standard a searcher types, as a phrase that
+   * "for Java" can follow. It is the page's `<title>`, with the package's name; the heading on the
+   * page stays `title`.
+   */
+  searchTitle: z.string(),
   /** One line under the title. */
   tagline: z.string(),
   /** A paragraph for the home page and for listings. */

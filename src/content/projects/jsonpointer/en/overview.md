@@ -1,5 +1,6 @@
 ---
 title: JSON Pointer
+searchTitle: JSON Pointer (RFC 6901)
 tagline: A place within a JSON document, read and written as text.
 summary: >-
   ltr8-jsonpointer reads and writes JSON Pointer, the text of RFC 6901 that names one value within

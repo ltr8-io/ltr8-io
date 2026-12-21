@@ -53,6 +53,10 @@ const linkClass = 'font-mono text-sm font-semibold text-teal-700 hover:underline
   description={strings['language.description'](language.name, language.registry)}
   locale={locale}
   path={languagePath(language)}
+  breadcrumbs={[
+    { name: strings['nav.languages'], path: '/' },
+    { name: language.name, path: languagePath(language) },
+  ]}
 >
   <div class="max-w-5xl mx-auto px-6 py-10">
 

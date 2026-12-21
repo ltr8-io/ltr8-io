@@ -1,5 +1,6 @@
 ---
 title: Base Encodings
+searchTitle: Base64, base32 and base16 (RFC 4648)
 tagline: Octets carried as text, read strictly and written padded.
 summary: >-
   ltr8-bytes reads and writes base64, base64url, base32 and base16, the base encodings of RFC 4648.

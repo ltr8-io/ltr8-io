@@ -1,6 +1,6 @@
 ---
 import '../styles/global.css';
-import SEO from '../components/SEO.astro';
+import SEO, { type Crumb, type Software } from '../components/SEO.astro';
 import { DEFAULT_LOCALE, LOCALES, LOCALE_CODES, localePath, ui } from '../i18n';
 
 interface Props {
@@ -8,7 +8,8 @@ interface Props {
   description?: string;
   image?: string;
   type?: 'website' | 'article';
-  home?: boolean;
+  /** True when the title names ltr8 already, and takes no " — ltr8.io" after it. */
+  named?: boolean;
   /** The human language the page is in. */
   locale?: string;
   /** The page's path without its locale, `/iregex/java`: what the language links are built from. */
@@ -18,9 +19,16 @@ interface Props {
   /** The locales that have the page in their own words, for a page whose text is a document. */
   translations?: string[];
   noindex?: boolean;
+  /** The trail to the page, the page itself last, for a search result to show. */
+  breadcrumbs?: Crumb[];
+  /** The day the page's content last changed, `YYYY-MM-DD`, where the registry can say. */
+  modified?: string;
+  /** The library an implementation's page documents. */
+  software?: Software;
 }
 
-const { title, description, image, type, home = false, locale = DEFAULT_LOCALE, path, fallback = false, translations, noindex } = Astro.props;
+const { title, description, image, type, named = false, locale = DEFAULT_LOCALE, path, fallback = false, translations, noindex, breadcrumbs, modified, software } =
+  Astro.props;
 const strings = ui(locale);
 const to = (p: string) => localePath(locale, p);
 ---
@@ -35,12 +43,15 @@ const to = (p: string) => localePath(locale, p);
       description={description}
       image={image}
       type={type}
-      home={home}
+      named={named}
       locale={locale}
       path={path}
       fallback={fallback}
       translations={translations}
       noindex={noindex}
+      breadcrumbs={breadcrumbs}
+      modified={modified}
+      software={software}
     />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <slot name="head" />

@@ -1,5 +1,6 @@
 ---
 title: Unicode Identifiers
+searchTitle: 'Unicode identifiers and confusables (UTS #39)'
 tagline: Valid names, one spelling each, and no look-alikes.
 summary: >-
   ltr8-unicode-identifier validates names written in Unicode. It says whether a string is a valid

@@ -8,17 +8,41 @@
 
 import { DEFAULT_LOCALE, LOCALE_CODES, localePath, ui } from '../i18n';
 
+/** One step of the trail to a page: its name in the page's locale, and its path without one. */
+export interface Crumb {
+  name: string;
+  path: string;
+}
+
+/** The library an implementation's page documents, as the registry states it. */
+export interface Software {
+  /** The name on the package registry. */
+  name: string;
+  /** The programming language's name. */
+  language: string;
+  requires?: string;
+  version?: string;
+  repository?: string;
+  /** The package's page on its registry. */
+  registry?: string;
+  /** SPDX identifier. */
+  license?: string;
+}
+
 interface Props {
   /** Page-specific title. */
   title: string;
   /** Meta description for this page. Falls back to the sitewide one when omitted. */
   description?: string;
-  /** Root-relative path to a social image, if this page has one. */
+  /** Root-relative path to a social image. The site's share card, when omitted. */
   image?: string;
   /** "website" for normal pages, "article" for documentation. */
   type?: 'website' | 'article';
-  /** True for the home page, whose `title` is used verbatim with no " — ltr8.io" suffix. */
-  home?: boolean;
+  /**
+   * True for a page whose `title` names ltr8 already, the home page and a library's pages: it is
+   * used as it stands, with no " — ltr8.io" after it.
+   */
+  named?: boolean;
   locale: string;
   /** The page's path without its locale: `/iregex/java`. */
   path: string;
@@ -28,9 +52,29 @@ interface Props {
   translations?: string[];
   /** Set true on pages you don't want indexed. */
   noindex?: boolean;
+  /** The trail to the page, the page itself last. */
+  breadcrumbs?: Crumb[];
+  /** The day the page's content last changed, `YYYY-MM-DD`. */
+  modified?: string;
+  /** The library the page documents. */
+  software?: Software;
 }
 
-const { title, description, image, type = 'website', home = false, locale, path, fallback = false, translations = LOCALE_CODES, noindex = false } = Astro.props;
+const {
+  title,
+  description,
+  image = '/images/og/home.png',
+  type = 'website',
+  named = false,
+  locale,
+  path,
+  fallback = false,
+  translations = LOCALE_CODES,
+  noindex = false,
+  breadcrumbs,
+  modified,
+  software,
+} = Astro.props;
 
 const SITE_NAME = 'ltr8.io';
 const strings = ui(locale);
@@ -38,12 +82,14 @@ const strings = ui(locale);
 const origin = Astro.site?.origin ?? 'https://ltr8.io';
 // A page is served at its path with a trailing slash, and the bare path redirects there, so the
 // slash is part of the URL a search engine should keep.
-const urlOf = (l: string) => new URL(localePath(l, path).replace(/\/?$/, '/'), origin).href;
+const pageUrl = (l: string, p: string) => new URL(localePath(l, p).replace(/\/?$/, '/'), origin).href;
+const urlOf = (l: string) => pageUrl(l, path);
 // A page shown in English for want of a translation is the English page, as far as a search
 // engine is concerned.
-const canonical = urlOf(fallback ? DEFAULT_LOCALE : locale);
-const ogImage = image ? new URL(image, origin).href : undefined;
-const fullTitle = home ? title : `${title} — ${SITE_NAME}`;
+const canonicalLocale = fallback ? DEFAULT_LOCALE : locale;
+const canonical = urlOf(canonicalLocale);
+const ogImage = new URL(image, origin).href;
+const fullTitle = named ? title : `${title} — ${SITE_NAME}`;
 const metaDescription = description ?? strings['site.description'];
 
 // --- JSON-LD structured data -------------------------------------------------
@@ -73,13 +119,48 @@ if (type === 'article') {
     headline: title,
     description: metaDescription,
     url: canonical,
-    ...(ogImage && { image: ogImage }),
-    inLanguage: fallback ? DEFAULT_LOCALE : locale,
+    image: ogImage,
+    inLanguage: canonicalLocale,
     isPartOf: { '@id': `${origin}/#website` },
     mainEntityOfPage: canonical,
     author: { '@id': `${origin}/#litterat` },
     publisher: { '@id': `${origin}/#litterat` },
     license: 'https://creativecommons.org/licenses/by-sa/4.0/',
+    ...(modified && { dateModified: modified }),
+    ...(software && { about: { '@id': `${canonical}#software` } }),
+  });
+}
+
+// The library itself, apart from the page about it: what a reader of structured data needs to
+// name the package, its language and where its source and its releases are.
+if (software) {
+  graph.push({
+    '@type': 'SoftwareSourceCode',
+    '@id': `${canonical}#software`,
+    name: software.name,
+    description: metaDescription,
+    url: canonical,
+    programmingLanguage: software.language,
+    ...(software.requires && { runtimePlatform: software.requires }),
+    ...(software.version && { version: software.version }),
+    ...(software.repository && { codeRepository: software.repository }),
+    ...(software.registry && { sameAs: software.registry }),
+    ...(software.license && { license: `https://spdx.org/licenses/${software.license}.html` }),
+    ...(modified && { dateModified: modified }),
+    author: { '@id': `${origin}/#litterat` },
+  });
+}
+
+if (breadcrumbs?.length) {
+  graph.push({
+    '@type': 'BreadcrumbList',
+    '@id': `${canonical}#breadcrumbs`,
+    itemListElement: breadcrumbs.map((crumb, at) => ({
+      '@type': 'ListItem',
+      position: at + 1,
+      name: crumb.name,
+      item: pageUrl(canonicalLocale, crumb.path),
+    })),
   });
 }
 
@@ -106,19 +187,16 @@ const jsonLd = { '@context': 'https://schema.org', '@graph': graph };
 <meta property="og:title" content={fullTitle} />
 <meta property="og:description" content={metaDescription} />
 <meta property="og:url" content={canonical} />
-{ogImage && (
-  <>
-    <meta property="og:image" content={ogImage} />
-    <meta property="og:image:width" content="1200" />
-    <meta property="og:image:height" content="630" />
-  </>
-)}
+<meta property="og:image" content={ogImage} />
+<meta property="og:image:width" content="1200" />
+<meta property="og:image:height" content="630" />
+{modified && type === 'article' && <meta property="article:modified_time" content={modified} />}
 
 {/* Twitter */}
-<meta name="twitter:card" content={ogImage ? 'summary_large_image' : 'summary'} />
+<meta name="twitter:card" content="summary_large_image" />
 <meta name="twitter:title" content={fullTitle} />
 <meta name="twitter:description" content={metaDescription} />
-{ogImage && <meta name="twitter:image" content={ogImage} />}
+<meta name="twitter:image" content={ogImage} />
 
 {/* Structured data */}
 <script type="application/ld+json" set:html={JSON.stringify(jsonLd)} />

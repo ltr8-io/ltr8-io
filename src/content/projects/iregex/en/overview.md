@@ -1,5 +1,6 @@
 ---
 title: I-Regexp
+searchTitle: I-Regexp (RFC 9485)
 tagline: Interoperable regular expressions, matched in linear time.
 summary: >-
   ltr8-iregex implements I-Regexp, the interoperable regular expression format of RFC 9485. It

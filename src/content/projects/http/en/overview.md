@@ -1,5 +1,6 @@
 ---
 title: HTTP Field Values
+searchTitle: Content-Type media type parsing (RFC 6838)
 tagline: The values an HTTP field carries, each read to the RFC that defines it.
 summary: >-
   ltr8-http reads the values an HTTP field carries, each to the RFC that defines it. The first,
