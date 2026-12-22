@@ -80,9 +80,10 @@ const SITE_NAME = 'ltr8.io';
 const strings = ui(locale);
 
 const origin = Astro.site?.origin ?? 'https://ltr8.io';
-// A page is served at its path with a trailing slash, and the bare path redirects there, so the
-// slash is part of the URL a search engine should keep.
-const pageUrl = (l: string, p: string) => new URL(localePath(l, p).replace(/\/?$/, '/'), origin).href;
+// A page is served at its bare path, the form every link on the site uses, and the path with a
+// trailing slash redirects there (`html_handling` in wrangler.jsonc), so the bare path is the URL
+// a search engine should keep. Only the root keeps its slash.
+const pageUrl = (l: string, p: string) => new URL(localePath(l, p).replace(/(.)\/$/, '$1'), origin).href;
 const urlOf = (l: string) => pageUrl(l, path);
 // A page shown in English for want of a translation is the English page, as far as a search
 // engine is concerned.

@@ -5,6 +5,10 @@
   "workers_dev": false,
   "preview_urls": false,
   "assets": {
-    "directory": "./dist"
+    "directory": "./dist",
+    // A page is served at its bare path (/iregex/java) and the path with a trailing slash
+    // redirects there. Every link, canonical URL and sitemap entry uses the bare path, so none
+    // of them lands on a redirect; the default serves the slash form and redirects the links.
+    "html_handling": "drop-trailing-slash"
   }
 }

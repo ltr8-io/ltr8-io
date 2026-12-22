@@ -78,7 +78,7 @@ settled by reading the standard.
 - **A skeleton is UTS #39 §4's**: NFD, the default ignorable code points removed from Unicode 15.1,
   the mapping, and NFD again.
 - **It depends on the ltr8 family alone.** Every implementation counts a length, and quotes text it
-  must show, through [ltr8-unicode-units](/unicode-units/), and depends on nothing else but its
+  must show, through [ltr8-unicode-units](/unicode-units), and depends on nothing else but its
   platform. Where a language's standard library has no normalization, it depends on one package for
   that alone: `golang.org/x/text` in Go and `unicode-normalization` in Rust.
 

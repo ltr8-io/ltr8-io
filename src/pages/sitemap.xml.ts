@@ -32,9 +32,10 @@ export const GET: APIRoute = async ({ site }) => {
 
   const urls: { loc: string; lastmod?: string }[] = [];
   for (const locale of LOCALE_CODES) {
-    // With the trailing slash each page is served at; the bare path redirects to it.
+    // The bare path each page is served at, as its canonical URL has it; the path with a trailing
+    // slash redirects to it.
     const add = (path: string, lastmod?: string) =>
-      urls.push({ loc: `${base}${localePath(locale, path)}`.replace(/\/?$/, '/'), lastmod });
+      urls.push({ loc: `${base}${localePath(locale, path)}`, lastmod });
     add('/', latestRelease(publishedProjects.flatMap((project) => project.implementations)));
     for (const project of publishedProjects) {
       if (!(await overviewFor(project.slug, locale)).fallback) add(projectPath(project), latestRelease(project.implementations));

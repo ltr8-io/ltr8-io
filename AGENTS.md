@@ -172,6 +172,13 @@ library as `SoftwareSourceCode` from the registry, and every page beneath the ho
 breadcrumbs. A page's date, in the sitemap's `lastmod` and an implementation's `dateModified`, is
 the day of the newest release it shows: an overview edited since then is newer than its date says.
 
+A page's URL has no trailing slash: `/iregex/java`, never `/iregex/java/`. `html_handling` in
+`wrangler.jsonc` serves the bare path and redirects the slash to it, and the canonical URL, the
+sitemap and every link on the site use the bare path, so none of them lands on a redirect. Write
+a link in an overview the same way. Search Console reported every page as "Page with redirect"
+while the links were bare and the pages were served with the slash. A library's README may still
+give its page with the slash; that link redirects, and is the README's to change.
+
 Every page shares one card, `public/images/og/home.png`, which lists the libraries and what each
 implements. Edit `home.svg` beside it and render it again at 1200×630:
 

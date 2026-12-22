@@ -70,7 +70,7 @@ Unicode Standard gives the answer, the cases take it from Table 3-7 and section 
   answers.
 
 The library holds no Unicode data that changes between versions, and no port has a dependency.
-Graphemes, normalization and case are [ltr8-unicode-identifier](/unicode-identifier/)'s.
+Graphemes, normalization and case are [ltr8-unicode-identifier](/unicode-identifier)'s.
 
 The ports agree on a version's major and minor numbers. A minor or a major release changes what a
 caller sees, and is made in every port together. A patch is one port's own fix, which changes
