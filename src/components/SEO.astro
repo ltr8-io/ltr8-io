@@ -25,6 +25,8 @@ export interface Software {
   repository?: string;
   /** The package's page on its registry. */
   registry?: string;
+  /** The day that version was published, `YYYY-MM-DD`. */
+  released?: string;
   /** SPDX identifier. */
   license?: string;
 }
@@ -54,8 +56,6 @@ interface Props {
   noindex?: boolean;
   /** The trail to the page, the page itself last. */
   breadcrumbs?: Crumb[];
-  /** The day the page's content last changed, `YYYY-MM-DD`. */
-  modified?: string;
   /** The library the page documents. */
   software?: Software;
 }
@@ -72,7 +72,6 @@ const {
   translations = LOCALE_CODES,
   noindex = false,
   breadcrumbs,
-  modified,
   software,
 } = Astro.props;
 
@@ -127,7 +126,6 @@ if (type === 'article') {
     author: { '@id': `${origin}/#litterat` },
     publisher: { '@id': `${origin}/#litterat` },
     license: 'https://creativecommons.org/licenses/by-sa/4.0/',
-    ...(modified && { dateModified: modified }),
     ...(software && { about: { '@id': `${canonical}#software` } }),
   });
 }
@@ -147,7 +145,7 @@ if (software) {
     ...(software.repository && { codeRepository: software.repository }),
     ...(software.registry && { sameAs: software.registry }),
     ...(software.license && { license: `https://spdx.org/licenses/${software.license}.html` }),
-    ...(modified && { dateModified: modified }),
+    ...(software.released && { dateModified: software.released }),
     author: { '@id': `${origin}/#litterat` },
   });
 }
@@ -191,7 +189,6 @@ const jsonLd = { '@context': 'https://schema.org', '@graph': graph };
 <meta property="og:image" content={ogImage} />
 <meta property="og:image:width" content="1200" />
 <meta property="og:image:height" content="630" />
-{modified && type === 'article' && <meta property="article:modified_time" content={modified} />}
 
 {/* Twitter */}
 <meta name="twitter:card" content="summary_large_image" />

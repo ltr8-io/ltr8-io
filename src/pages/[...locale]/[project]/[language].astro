@@ -75,12 +75,12 @@ const metaLink = 'hover:text-gray-900';
     { name: projectTitle, path: projectPath(project) },
     { name: language.name, path },
   ]}
-  modified={impl.released}
   software={entry && {
     name: impl.package,
     language: language.name,
     requires: impl.requires,
     version: impl.version,
+    released: impl.released,
     repository: impl.repository,
     registry,
     license: project.license,

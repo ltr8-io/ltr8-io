@@ -21,13 +21,11 @@ interface Props {
   noindex?: boolean;
   /** The trail to the page, the page itself last, for a search result to show. */
   breadcrumbs?: Crumb[];
-  /** The day the page's content last changed, `YYYY-MM-DD`, where the registry can say. */
-  modified?: string;
   /** The library an implementation's page documents. */
   software?: Software;
 }
 
-const { title, description, image, type, named = false, locale = DEFAULT_LOCALE, path, fallback = false, translations, noindex, breadcrumbs, modified, software } =
+const { title, description, image, type, named = false, locale = DEFAULT_LOCALE, path, fallback = false, translations, noindex, breadcrumbs, software } =
   Astro.props;
 const strings = ui(locale);
 const to = (p: string) => localePath(locale, p);
@@ -50,7 +48,6 @@ const to = (p: string) => localePath(locale, p);
       translations={translations}
       noindex={noindex}
       breadcrumbs={breadcrumbs}
-      modified={modified}
       software={software}
     />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />

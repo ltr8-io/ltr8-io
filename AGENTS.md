@@ -171,8 +171,9 @@ about forty characters, so that the language still shows where a result is cut s
 
 `src/components/SEO.astro` writes the rest of the head. An implementation's page states its
 library as `SoftwareSourceCode` from the registry, and every page beneath the home page states its
-breadcrumbs. A page's date, in the sitemap's `lastmod` and an implementation's `dateModified`, is
-the day of the newest release it shows: an overview edited since then is newer than its date says.
+breadcrumbs. No page states the day it last changed, in the sitemap or in its head, as tson.io
+states none: nothing here knows that day, and a release's date is not it. The library an
+implementation's page describes states the day its version was released.
 
 A page's URL has no trailing slash: `/iregex/java`, never `/iregex/java/`. `html_handling` in
 `wrangler.jsonc` serves the bare path and redirects the slash to it, and the canonical URL, the

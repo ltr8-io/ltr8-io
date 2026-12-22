@@ -94,18 +94,6 @@ export function implementationsIn(language: string): { project: Project; impl: I
   });
 }
 
-/**
- * The day of the newest release among some implementations: when a page that shows their versions
- * last changed, as far as the registry can say. Nothing, where none of them is released.
- */
-export function latestRelease(impls: Implementation[]): string | undefined {
-  return impls
-    .map((impl) => impl.released)
-    .filter((day): day is string => Boolean(day))
-    .sort()
-    .at(-1);
-}
-
 export const projectPath = (project: Project) => `/${project.slug}`;
 export const implementationPath = (project: Project, language: string) => `/${project.slug}/${language}`;
 export const languagePath = (language: Language) => `/${language.slug}`;
