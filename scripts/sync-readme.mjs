@@ -115,16 +115,12 @@ function rewriteLinks(markdown, blob) {
         return line;
       }
       if (fenced) return line;
-      return line
-        .split(/(`[^`]*`)/)
-        .map((part) =>
-          part.startsWith('`')
-            ? part
-            : part.replace(/\[([^\]]+)\]\((?![a-z][a-z0-9+.-]*:|#|\/)([^)\s]+)\)/gi, (_, text, target) =>
-                blob ? `[${text}](${blob}${target})` : text,
-              ),
-        )
-        .join('');
+      // A code span is matched first and kept, so a link written inside one is left as text. A
+      // link's own text may hold code spans, as a file's name usually does: [`LICENSE`](LICENSE).
+      return line.replace(
+        /(`[^`]*`)|\[((?:`[^`]*`|[^\]`])+)\]\((?![a-z][a-z0-9+.-]*:|#|\/)([^)\s]+)\)/gi,
+        (match, code, text, target) => (code ? match : blob ? `[${text}](${blob}${target})` : text),
+      );
     })
     .join('\n');
 }

@@ -417,4 +417,4 @@ Copyright (c) 2026, [Litterat Pty Ltd](https://litterat.io).
 Apache License 2.0; see [LICENSE](https://github.com/ltr8-io/ltr8-unicode-identifier-python/blob/v1.1.0/LICENSE).
 
 The tables are made from the Unicode Consortium's data files, under the Unicode License V3, which
-is in [`LICENSE-unicode.txt`](LICENSE-unicode.txt).
+is in [`LICENSE-unicode.txt`](https://github.com/ltr8-io/ltr8-unicode-identifier-python/blob/v1.1.0/LICENSE-unicode.txt).
