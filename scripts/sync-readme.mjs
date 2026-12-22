@@ -6,9 +6,10 @@
  *   node scripts/sync-readme.mjs iregex java v1.0.0
  *   node scripts/sync-readme.mjs --all
  *
- * The README is read from the repository checked out beside this one,
- * `../ltr8-{project}-{language}`, at `ref` (default HEAD), through git, so uncommitted edits
- * there are never published. `LTR8_REPOS` names another parent directory.
+ * The README is read from the library's clone, which is kept by language beside this repository,
+ * `../{language}/ltr8-{project}-{language}`, at `ref` (default HEAD), through git, so uncommitted
+ * edits there are never published. `LTR8_REPOS` names another directory of clones: one that holds
+ * a directory for each language, or one that holds the clones themselves.
  *
  * The text is kept as written, with three changes: the first heading becomes the `title` in
  * the frontmatter, a link to a file of the repository becomes a link to that file on GitHub,
@@ -22,7 +23,7 @@
  */
 
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PROJECTS } from '../src/data/registry.ts';
@@ -56,7 +57,8 @@ function sync(projectSlug, language, ref) {
   if (impl.status === 'planned') throw new Error(`${projectSlug}/${language} is planned: it has no README to publish`);
 
   const repository = `${project.name}-${language}`;
-  const dir = join(repos, repository);
+  const byLanguage = join(repos, language, repository);
+  const dir = existsSync(byLanguage) ? byLanguage : join(repos, repository);
   const git = (...argv) =>
     execFileSync('git', ['-C', dir, ...argv], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
 

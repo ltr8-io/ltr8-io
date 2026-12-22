@@ -3,7 +3,7 @@ title: "ltr8-internet-go"
 description: "Network identifiers for Go, read strictly to their RFCs: IP addresses and networks, EUI-48 and EUI-64 addresses, host names with IDNA2008 and Punycode, hosts and ports, mailboxes, URI and IRI references, and URI Templates. A text that is no identifier is refused with an error that carries a stable reason and the byte where the text goes wrong."
 source:
   repository: ltr8-internet-go
-  ref: "v1.0.0"
+  ref: "v1.0.0-4-gdf09ba1"
   path: README.md
 ---
 
@@ -14,7 +14,7 @@ stable reason and the byte where the text goes wrong.
 
 It is the Go port of the ltr8-internet project, one library in several languages, whose hub is
 [ltr8-io/ltr8-internet](https://github.com/ltr8-io/ltr8-internet). This port's page is
-https://ltr8.io/internet/go/, and the documentation of the ltr8 libraries is published at
+https://ltr8.io/internet/go, and the documentation of the ltr8 libraries is published at
 https://ltr8.io.
 
 ```
@@ -261,4 +261,4 @@ policy in full.
 
 Copyright (c) 2026, [Litterat Pty Ltd](https://litterat.io).
 
-Apache License 2.0; see [LICENSE](https://github.com/ltr8-io/ltr8-internet-go/blob/v1.0.0/LICENSE).
+Apache License 2.0; see [LICENSE](https://github.com/ltr8-io/ltr8-internet-go/blob/main/LICENSE).

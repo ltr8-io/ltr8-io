@@ -3,7 +3,7 @@ title: "ltr8-jsonpointer-go"
 description: "jsonpointer is a Go package that reads and writes a JSON Pointer, as RFC 6901 defines it: the text /foo/0/a~1b, and the same pointer as a URI fragment identifier, #/foo/0/a~1b. It reads each text strictly, tells a caller why and where a text is refused, makes a pointer from reference tokens, writes it as a fragment, answers whether a token is an array index, and holds a read to a length. It evaluates a pointer against no document: section 4 and section 7 of the RFC are an application's."
 source:
   repository: ltr8-jsonpointer-go
-  ref: "v1.0.0"
+  ref: "v1.0.0-4-g808ac69"
   path: README.md
 ---
 
@@ -20,7 +20,7 @@ A pointer is the standard library's `jsontext.Pointer` of `encoding/json/jsontex
 It is the Go port of the ltr8-jsonpointer project, one library in several languages, whose hub is
 [ltr8-io/ltr8-jsonpointer](https://github.com/ltr8-io/ltr8-jsonpointer). The documentation of the
 ltr8 libraries is published at https://ltr8.io, and this port's page is
-https://ltr8.io/jsonpointer/go/.
+https://ltr8.io/jsonpointer/go.
 
 ```
 go get ltr8.io/jsonpointer@v1.0.0
@@ -305,4 +305,4 @@ implementations read the text of a pointer. It knows nothing of TSON and is usef
 
 Copyright (c) 2026, [Litterat Pty Ltd](https://litterat.io).
 
-Apache License 2.0; see [LICENSE](https://github.com/ltr8-io/ltr8-jsonpointer-go/blob/v1.0.0/LICENSE).
+Apache License 2.0; see [LICENSE](https://github.com/ltr8-io/ltr8-jsonpointer-go/blob/main/LICENSE).

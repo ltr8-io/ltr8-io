@@ -3,7 +3,7 @@ title: "ltr8-number-go"
 description: "number is a Go package that reads a number's text in full, against a grammar the caller sets, and gives the number's form as written and its exact value. The grammar's plainest setting reads exactly the number of RFC 8259, JSON's. Its wider settings read forms other standards define: the hexadecimal floating constant of C99, ISO/IEC 9899:1999 (WG14), which IEEE 754-2019 names for a hexadecimal significand, and the special values .nan and .inf of the core schema of YAML 1.2.2."
 source:
   repository: ltr8-number-go
-  ref: "v1.0.0"
+  ref: "v1.0.0-4-g44f8f96"
   path: README.md
 ---
 
@@ -18,7 +18,7 @@ and the special values `.nan` and `.inf` of the core schema of
 
 It is the Go port of the ltr8-number project, one library in several languages, whose hub is
 [ltr8-io/ltr8-number](https://github.com/ltr8-io/ltr8-number). This port's page is
-https://ltr8.io/number/go/. The documentation of the ltr8 libraries is published at
+https://ltr8.io/number/go. The documentation of the ltr8 libraries is published at
 https://ltr8.io.
 
 ```
@@ -361,4 +361,4 @@ include numbers. It knows nothing of TSON and is useful without it.
 
 Copyright (c) 2026, [Litterat Pty Ltd](https://litterat.io).
 
-Apache License 2.0; see [LICENSE](https://github.com/ltr8-io/ltr8-number-go/blob/v1.0.0/LICENSE).
+Apache License 2.0; see [LICENSE](https://github.com/ltr8-io/ltr8-number-go/blob/main/LICENSE).

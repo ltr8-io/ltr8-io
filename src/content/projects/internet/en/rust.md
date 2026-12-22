@@ -3,7 +3,7 @@ title: "ltr8-internet-rust"
 description: "ltr8-internet is a Rust library that reads the identifiers of a network, each by the standard that defines it, strictly, and refuses a text with a reason and a place:"
 source:
   repository: ltr8-internet-rust
-  ref: "v1.0.0"
+  ref: "v1.0.0-2-g6c5c948"
   path: README.md
 ---
 
@@ -24,7 +24,7 @@ It uses `core::net` for an address, needs no standard library, uses no `unsafe`,
 dependencies, both of the ltr8 family: ltr8-unicode-units and ltr8-unicode-identifier. It is the
 Rust port of the ltr8-internet project, one library in several languages, whose hub is
 [ltr8-io/ltr8-internet](https://github.com/ltr8-io/ltr8-internet). This port's page is
-https://ltr8.io/internet/rust/, and the documentation of the ltr8 libraries is published at
+https://ltr8.io/internet/rust, and the documentation of the ltr8 libraries is published at
 https://ltr8.io.
 
 ## Install

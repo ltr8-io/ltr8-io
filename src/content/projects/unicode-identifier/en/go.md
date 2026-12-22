@@ -3,7 +3,7 @@ title: "ltr8-unicode-identifier-go"
 description: "identifier is a Go package that answers what an identifier is, and whether two look alike. It has the identifier properties of UAX #31, the normalization forms of UAX #15, and the profiles, skeletons, restriction levels and collisions of UTS #39. It reads an identifier with a parser, and tells a caller why and where a text is refused."
 source:
   repository: ltr8-unicode-identifier-go
-  ref: "v1.1.0"
+  ref: "v1.1.0-4-g876cd92"
   path: README.md
 ---
 
@@ -16,7 +16,7 @@ identifier with a parser, and tells a caller why and where a text is refused.
 It is the Go port of the ltr8-unicode-identifier project, one library in several languages, whose
 hub is [ltr8-io/ltr8-unicode-identifier](https://github.com/ltr8-io/ltr8-unicode-identifier). The
 documentation of the ltr8 libraries is published at https://ltr8.io, and this port's page is
-https://ltr8.io/unicode-identifier/go/.
+https://ltr8.io/unicode-identifier/go.
 
 ```go
 import identifier "ltr8.io/unicode-identifier"
@@ -357,6 +357,6 @@ gives the policy in full.
 
 Copyright (c) 2026, [Litterat Pty Ltd](https://litterat.io).
 
-Apache License 2.0; see [LICENSE](https://github.com/ltr8-io/ltr8-unicode-identifier-go/blob/v1.1.0/LICENSE). The Unicode data files the tables are made from are
-under the Unicode License V3; see [LICENSE-unicode.txt](https://github.com/ltr8-io/ltr8-unicode-identifier-go/blob/v1.1.0/LICENSE-unicode.txt) and
-[NOTICE](https://github.com/ltr8-io/ltr8-unicode-identifier-go/blob/v1.1.0/NOTICE).
+Apache License 2.0; see [LICENSE](https://github.com/ltr8-io/ltr8-unicode-identifier-go/blob/main/LICENSE). The Unicode data files the tables are made from are
+under the Unicode License V3; see [LICENSE-unicode.txt](https://github.com/ltr8-io/ltr8-unicode-identifier-go/blob/main/LICENSE-unicode.txt) and
+[NOTICE](https://github.com/ltr8-io/ltr8-unicode-identifier-go/blob/main/NOTICE).

@@ -3,7 +3,7 @@ title: "ltr8-unicode-units-go"
 description: "Text counted and judged in Unicode's units, for Go: code points, UTF-8 octets and UTF-16 units. It also quotes text, for a caller's message, with one frozen set of escapes."
 source:
   repository: ltr8-unicode-units-go
-  ref: "v1.0.1"
+  ref: "v1.0.1-4-gc4d5814"
   path: README.md
 ---
 
@@ -12,7 +12,7 @@ also quotes text, for a caller's message, with one frozen set of escapes.
 
 It is the Go port of the ltr8-unicode-units project, one library in several languages, whose hub is
 [ltr8-io/ltr8-unicode-units](https://github.com/ltr8-io/ltr8-unicode-units). This port's page is
-https://ltr8.io/unicode-units/go/.
+https://ltr8.io/unicode-units/go.
 
 The library holds no Unicode data that changes between versions, so it answers alike on every Go
 and moves to no new version of Unicode. It depends on nothing outside Go's standard library, and
@@ -256,7 +256,7 @@ each.
 This repository is the Go port of the ltr8-unicode-units project, whose hub is
 [ltr8-io/ltr8-unicode-units](https://github.com/ltr8-io/ltr8-unicode-units). The ports agree on
 `MAJOR.MINOR`, and the patch is each port's own. This port's page is
-https://ltr8.io/unicode-units/go/.
+https://ltr8.io/unicode-units/go.
 
 A problem with this library is reported at the hub's
 [issues](https://github.com/ltr8-io/ltr8-unicode-units/issues); this repository takes no issues.
@@ -275,4 +275,4 @@ from what Go's own standard library answers. It knows nothing of TSON and is use
 
 Copyright (c) 2026, [Litterat Pty Ltd](https://litterat.io).
 
-Apache License 2.0; see [LICENSE](https://github.com/ltr8-io/ltr8-unicode-units-go/blob/v1.0.1/LICENSE).
+Apache License 2.0; see [LICENSE](https://github.com/ltr8-io/ltr8-unicode-units-go/blob/main/LICENSE).

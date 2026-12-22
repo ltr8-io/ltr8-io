@@ -10,7 +10,7 @@ TypeScript, Python, Go and Rust. There are ten, every port of each released:
 **ltr8-internet**, **ltr8-http** and **ltr8-jsonpointer**. TSON's own implementations join when they
 are published. `README.md` has the table, and `../ltr8-io-standards` manages the family.
 
-The site is built like its sibling, `../tson-io`: Astro, Tailwind, static output on Cloudflare,
+The site is built like its sibling, `../../tson-io`: Astro, Tailwind, static output on Cloudflare,
 the same layout and type. A pattern that is missing here is usually worth copying from there.
 
 ## Development
@@ -119,14 +119,16 @@ Each library's README is the account its consumers read, and it is written in th
 repository. The site does not keep a second copy by hand:
 
 ```
-node scripts/sync-readme.mjs iregex java            # the README at HEAD of ../ltr8-iregex-java
+node scripts/sync-readme.mjs iregex java            # the README at HEAD of ../java/ltr8-iregex-java
 node scripts/sync-readme.mjs iregex java v1.0.1     # at a tag
 node scripts/sync-readme.mjs --all
 ```
 
 The script reads through git, so uncommitted edits in the library are never published, and nor
-are commits not yet fetched: a stale clone publishes a stale README. `LTR8_REPOS` points it at
-another directory of clones. It takes the first heading as the title, turns links to the
+are commits not yet fetched: a stale clone publishes a stale README. The clones are kept by
+language beside this repository, `../{language}/ltr8-{project}-{language}`, and `LTR8_REPOS` points
+the script at another directory of them. A ref need not be a tag: `origin/main` is the README as
+merged, whatever the clone has checked out. It takes the first heading as the title, turns links to the
 repository's files into GitHub links (or plain text, where the registry names no public
 repository), and records the commit in `source.ref`.
 **Do not edit `{language}.md` under `en/`**: fix the README and sync again.

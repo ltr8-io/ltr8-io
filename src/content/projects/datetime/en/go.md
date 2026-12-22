@@ -3,7 +3,7 @@ title: "ltr8-datetime-go"
 description: "datetime is a Go package that reads and writes a date, a time with its offset, a date-time, a duration and a period, strictly, as RFC 3339 and XML Schema 1.1 Part 2 have them. It tells a caller why and where a text is refused, writes one text for a value, and holds a read of a duration or a period to a length and a value to bounds."
 source:
   repository: ltr8-datetime-go
-  ref: "v1.0.0"
+  ref: "v1.0.0-4-g23b7043"
   path: README.md
 ---
 
@@ -30,7 +30,7 @@ is RFC 3339's, and XML Schema has none. What a trailing `Z` means is the reading
 
 It is the Go port of the ltr8-datetime project, one library in several languages, whose hub is
 [ltr8-io/ltr8-datetime](https://github.com/ltr8-io/ltr8-datetime). This port's page is
-https://ltr8.io/datetime/go/, and the documentation of the ltr8 libraries is published at
+https://ltr8.io/datetime/go, and the documentation of the ltr8 libraries is published at
 https://ltr8.io.
 
 ```
@@ -565,4 +565,4 @@ policy in full.
 
 Copyright (c) 2026, [Litterat Pty Ltd](https://litterat.io).
 
-Apache License 2.0; see [LICENSE](https://github.com/ltr8-io/ltr8-datetime-go/blob/v1.0.0/LICENSE).
+Apache License 2.0; see [LICENSE](https://github.com/ltr8-io/ltr8-datetime-go/blob/main/LICENSE).
